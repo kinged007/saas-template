@@ -21,5 +21,5 @@ with neighbours (different files/refs, no dependency).
 ## Polish
 
 - [x] T010 [AC-5] Commit trailers — squash commit carries exactly one `Area: docs` line and one `Release-note:` line per `docs/product/ADMISSION.md` Gate 2 (no `apps/` renames, so no `old → new` list needed). In commit `e7ad58c` and the PR body.
-- [ ] T011 [AC-1, AC-3] Smoke test — `git merge-base --is-ancestor v0.2.0 dev && gh release view v0.2.0 --json tagName,isDraft` passes (ancestry true, published release).
+- [x] T011 [AC-1, AC-3] Smoke test — `git merge-base --is-ancestor v0.2.0 dev && gh release view v0.2.0 --json tagName,isDraft` passes (ancestry true, published release). Re-verified 2026-12-01: ancestor of `origin/dev` (`d6bd2c8`, unchanged), one release, `isDraft:false`.
 - [x] T012 [Polish] Quality gate for a docs/release change — `git status --short` shows only `CHANGELOG.md` staged intent (tag/release are refs, not files); run the repo's cheapest relevant check (`./scripts/check-label-contract.sh`, from CI) and confirm no code gate regressed. Exit 0, status clean.
