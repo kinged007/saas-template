@@ -95,7 +95,7 @@ Hard rules. Any unchecked box that can be fixed becomes a named condition (**Acc
 |---|---|---|
 | **Accept** | Passes every applicable gate | Built and merged in the normal flow |
 | **Accept with conditions** | Passes, provided named conditions are met | Conditions go into the issue as acceptance criteria |
-| **Defer** | Passes Gates 1–4, blocked only by Gate 0 | Stays open, labelled `backlog`, until its milestone is started; conditions recorded now |
+| **Defer** | Passes Gates 1–4, blocked only by Gate 0 | Stays open, labelled `backlog`, until its milestone is started, when the product loop removes `backlog` so it returns to the fleet; conditions recorded now |
 | **Reject** | Fails Gate 1, or Gate 2/3 with no way to fix it | Closed with the gate and principle cited |
 | **Maintainer** | Hits anything in §5 | Escalated with a recommendation; nothing is built until answered |
 

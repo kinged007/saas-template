@@ -39,7 +39,7 @@ If the three priority labels do not exist yet, every issue sorts as `UNSET` and 
 
 ## 2. Drop finished, invalid, or claimed issues
 
-The step 1 query already excludes every issue labelled `wontfix`, `needs-human`, `backlog`, `in-progress`, `review-in-progress`, `invalid`, `duplicate`, or `agent:done`. `backlog` means deferred by a person — do not dispatch it. Never touch a skipped issue, even if open.
+The step 1 query already excludes every issue labelled `wontfix`, `needs-human`, `backlog`, `in-progress`, `review-in-progress`, `invalid`, `duplicate`, or `agent:done`. `backlog` means deferred by a person — do not dispatch it. When a milestone starts, the product loop removes `backlog` from its deferred issues so they return to step 1. Never touch a skipped issue, even if open.
 
 ## 3. Find the next unblocked and related open issues
 
