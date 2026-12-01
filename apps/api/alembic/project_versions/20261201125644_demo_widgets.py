@@ -1,7 +1,7 @@
-"""demo widgets (project extension seam #1794)
+"""demo widgets (project extension seam #1794, project-owned per #1908)
 
-Revision ID: 20261122221005
-Revises: 0020
+Revision ID: 20261201125644
+Revises: 20261120132303
 """
 
 from collections.abc import Sequence
@@ -11,8 +11,8 @@ from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 
 from alembic import op
 
-revision: str = "20261122221005"
-down_revision: str | None = "0020"
+revision: str = "20261201125644"
+down_revision: str | Sequence[str] | None = "20261120132303"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

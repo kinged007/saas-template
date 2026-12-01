@@ -3,9 +3,10 @@
 Everything a derived project adds lives here — routers, models, settings,
 workflows, jobs, permissions — so template updates never conflict with it.
 The template ships this package with one minimal demo per seam kind, named
-`demo_*` so it reads as an example and not plumbing. Removal is one command:
-
-    rm -rf apps/api/src/project
+`demo_*` so it reads as an example and not plumbing. Removal is two deletions:
+`rm -rf apps/api/src/project`, plus the `demo_widgets` migration in
+`apps/api/alembic/project_versions/` (the demo schema is project-owned, so it
+leaves with the area; without both deletions `make db-check` reports drift).
 
 (with the default `EXTENSION_MODULES`, an absent area starts up with plain
 template behavior). The template loads this package through exactly three
