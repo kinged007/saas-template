@@ -15,5 +15,6 @@
 
 apps/*/src/project/**
 apps/api/alembic/project_versions/**
+apps/api/tests/project/**
 .env
 .template-version
