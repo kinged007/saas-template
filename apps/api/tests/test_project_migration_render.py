@@ -34,6 +34,16 @@ def test_non_matching_items_fall_through():
 
 def test_db_new_project_labels_only_the_root():
     text = MAKEFILE.read_text()
-    assert 'LABEL_ARGS="";' in text
-    assert 'LABEL_ARGS="--branch-label project";' in text
-    assert "$${LABEL_ARGS}" in text
+    section = text[text.index("db-new-project:") :]
+    head_followup = section.index("--head=project@head")
+    label_empty = section.index('LABEL_ARGS="";')
+    else_at = section.index("else")
+    head_root = section.index("--head=base --depends-on=template@head")
+    label_root = section.index('LABEL_ARGS="--branch-label project";')
+    assert head_followup < label_empty < else_at < head_root < label_root
+    assert "$${LABEL_ARGS}" in section
+
+
+def test_env_wires_render_item_in_both_contexts():
+    env_text = (MAKEFILE.parent / "apps/api/alembic/env.py").read_text()
+    assert env_text.count("render_item=_render_project_item") == 2
