@@ -1,7 +1,9 @@
 # TEMPLATE_PATHS — ownership manifest for template updates.
 #
 # Each non-comment, non-blank line is a project-owned path pattern (relative to
-# the repo root). Files matching these lines belong to the adopter: template
+# the repo root). Under a git-subtree prefix (docs/UPGRADING.md §5) the
+# path-check script applies each pattern under the prefix. Files matching
+# these lines belong to the adopter: template
 # releases never touch them, and scripts/check-template-paths.sh skips them
 # when reporting what an update touches. Every other tracked file is
 # template-owned: a template release may change, move or delete it, and the
@@ -15,5 +17,6 @@
 
 apps/*/src/project/**
 apps/api/alembic/project_versions/**
+apps/api/tests/project/**
 .env
 .template-version

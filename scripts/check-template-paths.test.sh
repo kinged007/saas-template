@@ -9,7 +9,7 @@ set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/check-template-paths-test-XXXXXX")"
-trap 'rm -rf "$TMP"' EXIT
+trap 'rm -rf "$TMP" "${SUB:-}"' EXIT
 
 cp "$HERE/check-template-paths.sh" "$TMP/check-template-paths-under-test.sh"
 mkdir -p "$TMP/scripts"
@@ -78,5 +78,54 @@ echo "$OUT_SYNC" | grep -qE "accessControlProvider\.ts -> .*accessControl\.ts" \
   && fail "pre-sync rename leaked into the post-sync report"
 echo "$OUT_SYNC" | grep -q "template-version" \
   && fail ".template-version leaked into the report (must be project-owned)"
+
+# Subtree-prefix case (#1910): the template lives under app/ (imported via
+# `git subtree add --prefix=app`), so the review compares two project commits
+# (before and after the pull) with a prefixed pathspec and prefixed excludes.
+# A template-side tag as FROM must fail loudly, not print an empty report.
+SUB="$(mktemp -d "${TMPDIR:-/tmp}/check-template-paths-subtree-XXXXXX")"
+
+cd "$SUB"
+git init -q
+git config user.email "test@example.com"
+git config user.name "test"
+
+# Template-side tag first: a pure template-root tree with no app/ prefix,
+# like a real release tag fetched from the template remote.
+mkdir -p apps/web/src
+echo "app v1" > apps/web/src/app.ts
+git add -A && git commit -qm "template v0.1 layout" && git tag v0.1
+
+# Then the monorepo files (script + manifest ship with the template) and the
+# subtree-shaped import: the whole template tree moved under app/.
+mkdir -p app/scripts
+cp "$HERE/check-template-paths.sh" app/scripts/check-template-paths.sh
+cp "$HERE/../TEMPLATE_PATHS" app/TEMPLATE_PATHS
+git mv apps app/apps
+mkdir -p app/apps/web/src/project app/apps/api/alembic/project_versions
+echo "owned v1" > app/apps/web/src/project/owned.ts
+echo "migration v1" > app/apps/api/alembic/project_versions/v1.py
+echo "v0.1" > app/.template-version
+echo "monorepo root" > README.md
+git add -A && git commit -qm "import template as subtree under app/"
+BEFORE="$(git rev-parse HEAD)"
+
+echo "app v2" >> app/apps/web/src/app.ts
+echo "owned v2" >> app/apps/web/src/project/owned.ts
+git add -A && git commit -qm "subtree pull of template update"
+
+OUT_SUB="$(bash app/scripts/check-template-paths.sh "$BEFORE" HEAD)"
+echo "$OUT_SUB"
+
+echo "$OUT_SUB" | grep -q "app/apps/web/src/app.ts" \
+  || fail "subtree report missed the changed template-owned file"
+echo "$OUT_SUB" | grep -q "project/owned.ts" \
+  && fail "subtree report leaked project-owned file"
+echo "$OUT_SUB" | grep -q "template-version" \
+  && fail "subtree report leaked .template-version"
+
+if bash app/scripts/check-template-paths.sh v0.1 HEAD >/dev/null 2>&1; then
+  fail "template-side tag as FROM under a prefix exited 0 instead of failing loudly"
+fi
 
 echo "TEST PASS: rename announced, template changes listed, project-owned hidden, bad ref fails"
