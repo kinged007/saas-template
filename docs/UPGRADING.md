@@ -1,7 +1,9 @@
 # Upgrading — taking template updates
 
-There is one supported way to start a project from this template, and one way to
-update it. Other ways of starting (an unpinned download, "the latest") are not
+There is one supported way to start a project from this template at the
+repository root, and one way to update it. §5 covers the variant where the
+template lives under a subdirectory (a `git subtree` prefix). Other ways of
+starting (an unpinned download, "the latest") are not
 supported for updates: linking to "the latest" instead of the pinned seed commit
 produces 9–11 add/add conflicts on an unchanged tree only ten commits later
 (see `docs/product/UPDATE-PATH.md` §5).
@@ -119,3 +121,40 @@ and what adopters must do:
 - `job_registry` (`apps/api/src/jobs/registry.py`),
 - `WorkflowRegistry.register` (`apps/api/src/events/factory.py`),
 - `EventBus` (`apps/api/src/events/bus.py`).
+
+## 5. Importing and updating as a subtree (monorepo prefix)
+
+When the template lives under a subdirectory of a larger repository (for
+example a monorepo with the template in `app/`), import and update it with
+`git subtree` under a prefix instead of the root merge in §2:
+
+```bash
+git remote add template https://github.com/kinged007/saas-template.git
+git remote set-url --push template no-push
+git fetch template --tags
+git subtree add --prefix=app vX.Y.Z --squash
+```
+
+Each update pulls one release tag into the same prefix:
+
+```bash
+git fetch template --tags
+git subtree pull --prefix=app template vX.Y.Z --squash
+```
+
+Merge the update PR with a merge commit: squash or rebase merges lose the
+subtree's split marker, so the next `git subtree pull` cannot find its base.
+
+Review a subtree update with the project commits before and after the pull —
+not the template tags. A template tag's tree is rooted at the template root
+and cannot be compared against the prefixed project tree, so passing one
+fails loudly:
+
+```bash
+bash app/scripts/check-template-paths.sh <commit-before-the-pull> HEAD
+```
+
+That report lists the template-owned files the update touched (skipping the
+`TEMPLATE_PATHS` project-owned paths under the prefix) and announces
+renames. Record each pulled tag in `app/.template-version` as in §2, and run
+the verify commands in §3 unchanged from the template root (`app/`).
