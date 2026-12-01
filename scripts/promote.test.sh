@@ -66,6 +66,16 @@ fi
 if grep -n "gh pr merge" "$WORKFLOW" "$PROMOTE"; then
   fail "AC-8: nothing may merge into main; main moves only via the maintainer"
 fi
+grep -q 'needs: \[freeze, verify-ci, verify-e2e, promote\]' "$WORKFLOW" \
+  || fail "the blocked job must need promote so a promote failure reaches it instead of skipping silent"
+grep -q 'PROMOTE_RESULT: ${{ needs.promote.result }}' "$WORKFLOW" \
+  || fail "the blocked job must forward needs.promote.result so a promote failure is reported as one"
+grep -q 'blocked "$FROZEN_SHA" "$CI_RESULT" "$E2E_RESULT" "$PROMOTE_RESULT" "$RUN_URL"' "$WORKFLOW" \
+  || fail "the blocked step must pass the promote result into promote.sh"
+grep -qF -- '-c "user.name=$BOT_NAME"' "$PROMOTE" \
+  || fail "promote.sh must merge with its own bot git identity (the runner has none configured)"
+grep -qF -- 'BOT_EMAIL="41898282+github-actions[bot]@users.noreply.github.com"' "$PROMOTE" \
+  || fail "promote.sh must use the same bot identity as merge_queue.py"
 echo "ok: static workflow contract holds (schedule, dispatch, needs, fleet secret, no main push)"
 
 # --- hermetic fixture: bare origin plus a work clone ---
@@ -88,6 +98,21 @@ export TMP_GH_LOG="$TMP/gh-calls.log" TMP_GH_PR="" TMP_GH_ISSUE=""
 : > "$TMP_GH_LOG"
 
 calls() { grep -cF "gh $1" "$TMP_GH_LOG" || true; }
+
+# The runner has no git identity configured: drop the fixture's local config
+# and point global/system config at an empty file, so the merge only succeeds
+# when promote.sh carries its own (-c user.name/user.email) identity.
+no_identity() {
+  git config --unset user.name
+  git config --unset user.email
+  : > "$TMP/empty-gitconfig"
+  export GIT_CONFIG_GLOBAL="$TMP/empty-gitconfig" GIT_CONFIG_SYSTEM="$TMP/empty-gitconfig"
+  unset GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL
+}
+have_identity() {
+  git config user.email "test@example.com"
+  git config user.name "test"
+}
 
 make_fixture() {
   cd "$TMP"
@@ -140,7 +165,12 @@ cd "$TMP/work"
 SHA1="$(advance_dev "slice one")"
 SHORT1="$(printf '%.7s' "$SHA1")"
 export RELEASE_NOTES="## Slices (fixture)"
+no_identity
 bash "$PROMOTE" promote "$SHA1" "http://example.com/ci/1" "http://example.com/e2e/1"
+[ "$(git -C "$TMP/work" log -1 --format=%an staging)" = "github-actions[bot]" ] \
+  || fail "green: the promotion merge must carry the bot identity, not the runner host"
+[ "$(git -C "$TMP/work" log -1 --format=%ae staging)" = "41898282+github-actions[bot]@users.noreply.github.com" ] \
+  || fail "green: the promotion merge must carry the bot email"
 [ "$(origin_ref staging)" = "$(git -C "$TMP/work" rev-parse staging)" ] \
   || fail "green: origin staging must match the local staging after push"
 [ "$(git -C "$TMP/work" rev-parse 'staging^2')" = "$SHA1" ] \
@@ -159,11 +189,15 @@ echo "ok: green run advances staging and opens the promotion PR with SHA, run li
 
 # A newer verified commit refreshes the open PR instead of opening another.
 export TMP_GH_PR="7"
+have_identity
 SHA2="$(advance_dev "slice two")"
 SHORT2="$(printf '%.7s' "$SHA2")"
+no_identity
 bash "$PROMOTE" promote "$SHA2" "http://example.com/ci/2" "http://example.com/e2e/2"
 [ "$(git -C "$TMP/work" rev-parse 'staging^2')" = "$SHA2" ] \
   || fail "green rerun: staging must merge the newer frozen SHA"
+[ "$(git -C "$TMP/work" log -1 --format=%an staging)" = "github-actions[bot]" ] \
+  || fail "green rerun: the promotion merge must carry the bot identity"
 [ "$(calls 'pr create')" = "1" ] || fail "green rerun: no second promotion PR may be opened"
 [ "$(calls 'pr edit 7')" = "1" ] || fail "green rerun: the open PR must be refreshed"
 grep -q "$SHA2" "$TMP_GH_LOG" || fail "green rerun: the refreshed body must name the newer SHA"
@@ -186,7 +220,7 @@ export TMP_GH_PR=""
 : > "$TMP_GH_LOG"
 SHAX="$(advance_dev "doomed slice")"
 STAGING_BEFORE="$(git -C "$TMP/work" rev-parse staging)"
-bash "$PROMOTE" blocked "$SHAX" "failure" "success" "http://example.com/run/9"
+bash "$PROMOTE" blocked "$SHAX" "failure" "success" "skipped" "http://example.com/run/9"
 [ "$(git -C "$TMP/work" rev-parse staging)" = "$STAGING_BEFORE" ] \
   || fail "red: staging must stay untouched"
 [ "$(origin_ref staging)" = "$STAGING_BEFORE" ] \
@@ -194,6 +228,8 @@ bash "$PROMOTE" blocked "$SHAX" "failure" "success" "http://example.com/run/9"
 [ "$(calls 'issue create')" = "1" ] || fail "red: exactly one blocked-promotion issue must be opened"
 grep -q "issue create --title Promotion blocked at $SHAX --label agent:triage" "$TMP_GH_LOG" \
   || fail "red: the blocked issue must name the SHA and route to agent:triage"
+grep -q "verification failed for the frozen commit" "$TMP_GH_LOG" \
+  || fail "red: a skipped promote step must report the verification failure, not the promotion step"
 grep -q "http://example.com/run/9" "$TMP_GH_LOG" \
   || fail "red: the blocked issue must link the failed run"
 [ "$(calls 'pr create')" = "0" ] && [ "$(calls 'pr edit')" = "0" ] \
@@ -201,11 +237,22 @@ grep -q "http://example.com/run/9" "$TMP_GH_LOG" \
 echo "ok: red run leaves staging untouched and opens the blocked-promotion issue"
 
 export TMP_GH_ISSUE="11"
-bash "$PROMOTE" blocked "$SHAX" "failure" "failure" "http://example.com/run/10"
+bash "$PROMOTE" blocked "$SHAX" "failure" "failure" "skipped" "http://example.com/run/10"
 [ "$(calls 'issue create')" = "1" ] || fail "red rerun: no second blocked issue may be opened"
 [ "$(calls 'issue comment 11')" = "1" ] \
   || fail "red rerun: the open blocked issue must be updated"
 echo "ok: repeated red runs update the open blocked issue instead of duplicating it"
+
+# --- promote-step failure: the issue must name the promotion step, not verification ---
+: > "$TMP_GH_LOG"
+export TMP_GH_ISSUE=""
+bash "$PROMOTE" blocked "$SHAX" "success" "success" "failure" "http://example.com/run/11"
+[ "$(calls 'issue create')" = "1" ] || fail "promote-failure: exactly one blocked-promotion issue must be opened"
+grep -q "the promotion step failed after verification passed" "$TMP_GH_LOG" \
+  || fail "promote-failure: the blocked issue must name the promotion step instead of verification"
+grep -q "staging may have advanced before the failure" "$TMP_GH_LOG" \
+  || fail "promote-failure: the blocked issue must warn that staging may have advanced"
+echo "ok: promote-step failure names the promotion step and warns staging may have advanced"
 
 # --- fail closed without the fleet credential ---
 cd "$TMP/work"
@@ -216,7 +263,7 @@ echo "ok: missing fleet credential fails closed"
 
 # --- R3: blocked with an empty SHA (freeze failure) files no issue ---
 BEFORE_R3_LINES="$(wc -l < "$TMP_GH_LOG")"
-if bash "$PROMOTE" blocked "" "failure" "failure" "http://example.com/run/0" >/dev/null 2>&1; then
+if bash "$PROMOTE" blocked "" "failure" "failure" "failure" "http://example.com/run/0" >/dev/null 2>&1; then
   fail "R3: blocked with an empty SHA must fail instead of filing a SHA-less issue"
 fi
 [ "$(wc -l < "$TMP_GH_LOG")" = "$BEFORE_R3_LINES" ] \
