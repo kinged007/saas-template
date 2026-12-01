@@ -80,7 +80,7 @@ comment (FR-004/AC-4).
   The merged tree must show the extension seams, the project migration
   branch, and the `TEMPLATE_PATHS` manifest (AC-6, observed through this run).
 - AC-5: squash commit carries one `Area:` line and one `Release-note:` line
-  per `docs/product/ADMISSION.md` Gate 2 (area `docs`; rename list `None` —
+  per `docs/product/ADMISSION.md` Gate 2 (area `infra`; rename list `None` —
   no `apps/` rename in this change).
 - AC-6: covered by the AC-4 run, not by a separate tree assertion.
 
