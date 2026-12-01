@@ -16,7 +16,7 @@ Conventions:
 
 Pitfalls:
 - A change to API response shapes in `apps/web/src/types.ts` needs a matching change in `mock-api.ts`.
-- CI runs e2e on pull requests: `ci.yml` runs e2e on PRs to `dev`/`main` via the `web` matrix, and `e2e.yml` on PRs to `main`.
+- CI runs e2e only on pushes to `main` and manual dispatch (`.github/workflows/e2e.yml`), not on pull requests.
 
 Checks:
 - `make web-test-e2e` (`cd apps/web && npx playwright install chromium && npm run test:e2e`)
