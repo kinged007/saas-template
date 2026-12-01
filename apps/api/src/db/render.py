@@ -4,6 +4,9 @@ from __future__ import annotations
 
 from typing import Any
 
+from sqlalchemy.schema import DefaultClause
+from sqlalchemy.sql.functions import Function
+
 from src.db.base import StringUUID
 
 
@@ -19,20 +22,8 @@ def render_project_item(type_: str, obj: Any, autogen_context: Any) -> Any:
         return "sa.Uuid()"
     if type_ == "server_default":
         default = obj
-        try:
-            from sqlalchemy.schema import DefaultClause
-
-            if isinstance(default, DefaultClause):
-                default = default.arg
-        except Exception:
-            pass
-        try:
-            from sqlalchemy.sql.functions import Function as _SQLFunction
-
-            if isinstance(default, _SQLFunction):
-                name = getattr(default, "name", None)
-                if name == "now" or type(default).__name__ == "now":
-                    return "sa.func.now()"
-        except Exception:
-            pass
+        if isinstance(default, DefaultClause):
+            default = default.arg
+        if isinstance(default, Function) and getattr(default, "name", None) == "now":
+            return "sa.func.now()"
     return False
