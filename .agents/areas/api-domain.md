@@ -1,6 +1,6 @@
 # api-domain
 
-Paths: `apps/api/src/models/**`, `db/**`, `services/**` (except `webhooks.py`, `webhook_dispatcher.py`, `jobs.py`, `notifications.py`, owned by api-events), `secrets/**`, `seed.py`, `apps/api/alembic/**`, `apps/api/alembic.ini`, `scripts/db-check.sh`, `scripts/db-squash.sh`, `docs/MIGRATIONS.md`.
+Paths: `apps/api/src/models/**`, `db/**`, `services/**` (except `webhooks.py`, `webhook_dispatcher.py`, `jobs.py`, `notifications.py`, owned by api-events), `secrets/**`, `seed.py`, `apps/api/alembic/**`, `apps/api/alembic/project_versions/**`, `apps/api/alembic.ini`, `scripts/db-check.sh`, `scripts/db-squash.sh`, `docs/MIGRATIONS.md`.
 
 Purpose: data model, business logic called by the routers, schema migrations, demo seed data.
 
@@ -13,7 +13,7 @@ Entry points:
 - `alembic/env.py`, `alembic/versions/`.
 
 Conventions:
-- Models are the source of truth. After a model change run `make db-new m="..."`, review the diff, commit the file.
+- Models are the source of truth. Template model changes use `make db-new m="..."`; `apps/api/src/project/models.py` changes use `make db-new-project m="..."`, which writes to `alembic/project_versions/` on the `project` branch. Review the diff, commit the file.
 - Services publish events through `src/events/publisher.py` (`publish_event`, `publish_audit`).
 - Tests use a scratch sqlite file configured in `apps/api/tests/conftest.py`.
 
