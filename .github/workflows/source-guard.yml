@@ -89,6 +89,9 @@ jobs:
             BODY="$(printf '%s\n\nPRs merge into `dev`; only `staging` merges into `main`. This PR has been retargeted to `dev`.' "$MARKER")"
             gh pr comment "$PR_NUMBER" --body "$BODY"
           fi
+          # A violation must still fail this check (docs/FLEET.md): the retarget
+          # above succeeds, so fail explicitly to keep the required check red.
+          exit 1
       # A crashed guard is never a verdict: fail the check loudly and leave
       # the PR base unchanged so nobody mistakes the error for a ruling.
       - name: Fail on guard error
