@@ -39,7 +39,7 @@ If the three priority labels do not exist yet, every issue sorts as `UNSET` and 
 
 ## 2. Drop finished, invalid, or claimed issues
 
-The step 1 query already excludes every issue labelled `wontfix`, `needs-human`, `backlog`, `in-progress`, `review-in-progress`, `invalid`, `duplicate`, or `agent:done`. `backlog` means deferred by a person — do not dispatch it. Never touch a skipped issue, even if open.
+The step 1 query already excludes every issue labelled `wontfix`, `needs-human`, `backlog`, `in-progress`, `review-in-progress`, `invalid`, `duplicate`, or `agent:done`. `backlog` means deferred by a person — do not dispatch it. When a milestone starts, the product loop removes `backlog` from its deferred issues so they return to step 1. Never touch a skipped issue, even if open.
 
 ## 3. Find the next unblocked and related open issues
 
@@ -54,7 +54,7 @@ gh issue view <n> --json blockedBy \
   -q '.blockedBy.nodes[] | "\(.number) \(.state) \(.title)"'
 ```
 
-Take issues with no blocker in `OPEN` state. Claim ONE issue; only claim more when they are related or similar to each other, and the more complex the issue, the fewer to claim at the same time. One admitted issue that serves the phase beats five that do not.
+Take issues with no blocker in `OPEN` state. Claim ONE issue; only claim more when they are related or similar to each other, and the more complex the issue, the fewer to claim at the same time. One admitted issue that serves a started milestone beats five that do not.
 If every open issue is blocked by another open issue, stop and report that the backlog is drained or deadlocked.
 
 ## 3a. Claim every selected issue before work (MANDATORY)
@@ -80,12 +80,12 @@ Do not add `agent:done` when releasing early. It marks finished work and is appl
 
 ## 3b. Apply admission Gate 0 before work (MANDATORY)
 
-Read `docs/product/ADMISSION.md`, then assess every claimed issue against Gate 0: until the first release, only three kinds of change are built — work that delivers the update-path guarantee (VISION §4), a security fix, or a fix restoring already-documented behaviour.
+Read `docs/product/ADMISSION.md`, then assess every claimed issue against Gate 0: only three kinds of change are built — work in a started milestone (the issue is in a GitHub milestone whose plan issue is `todo` or `in_progress` per D-08; check with `gh issue view <n> --json milestone -q '.milestone.title'`), a security fix, or a fix restoring already-documented behaviour.
 
 An issue that fails Gate 0 but passes Gates 1–4 is deferred, not built. Defer it and move on to the next candidate — never stop the run on the first deferred issue:
 
 ```bash
-gh issue comment <n> --body "Deferred: Gate 0 / <P0|P1|P2|unlabelled> — <one line: which of the three admitted kinds it is not, and the earliest release it waits for>"
+gh issue comment <n> --body "Deferred: Gate 0 / <P0|P1|P2|unlabelled> — <one line: which of the three admitted kinds it is not, and, if the issue has one, the milestone it waits for>"
 gh issue edit <n> --add-label backlog
 gh issue edit <n> --remove-label in-progress
 ```
@@ -114,6 +114,7 @@ Context to read:
 - the repo's architecture docs; check `docs/` for related docs on the area being touched.
 - the project's context map / wiki if present, then the source files it lists. Never plan from the wiki alone.
 - check blast radius before touching widely-imported files.
+- `docs/architecture/CONVENTIONS.md`: the plan's "Conventions touched" section lists the `CONV-<AREA>-NN` rule IDs the change touches, or `none`. A change that has to break a rule needs a `docs/product/DECISIONS.md` entry; that is an architectural change, so apply `needs-human` as below.
 - Follow the repo's own instructions (tooling, make targets, no new dependencies without asking).
 - Post the plan as an issue comment before writing code:
 
@@ -124,6 +125,8 @@ gh issue comment <n> --body "## Plan
 ...
 ### Files to touch
 ...
+### Conventions touched
+CONV-... IDs from docs/architecture/CONVENTIONS.md, or none
 ### Acceptance (from issue)
 ..."
 ```
@@ -170,14 +173,17 @@ If implementation and testing succeed, submit a PR for the issue (push the branc
 
 ## 8. Open the pull request
 
-Do not push directly to the PR's base branch. Resolve the base first (never assume) and open the PR from a per-issue branch against it:
+Do not push directly to the PR's base branch. Branch from `dev` and open the PR against `dev` — always explicit, no lookup:
 
 ```bash
-BASE=$(gh repo view --json defaultBranchRef -q '.defaultBranchRef.name')
 git checkout -b auto/<n>
 git push -u origin auto/<n>
-gh pr create --base "$BASE" --head auto/<n> --title "<summary>" --body "<body>"
+gh pr create --base dev --head auto/<n> --title "<summary>" --body "<body>"
 ```
+
+The PR body must carry both machine-read lines, one line each, in the
+Release-note section of the template: `Area: <api|web|db|infra>` and
+`Release-note: <one line>`.
 
 The PR body must follow this structure — two-line bodies are not acceptable:
 
