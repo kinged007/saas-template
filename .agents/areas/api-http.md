@@ -1,6 +1,6 @@
 # api-http
 
-Paths: `apps/api/src/main.py`, `container.py`, `settings.py`, `apps/api/src/api/**` (`routes/`, `deps.py`, `crud.py`), `apps/api/src/core/**` (`permissions.py`, `security/`, `cache.py`, `metrics.py`, `request_id.py`, `dates.py`), `apps/api/src/schemas/api.py`, `apps/api/src/project/**`, `apps/api/src/extensions.py`, `apps/api/src/__init__.py`, `apps/api/pyproject.toml`, `apps/api/uv.lock`, `apps/api/.env.example`, `apps/api/tests/conftest.py`.
+Paths: `apps/api/src/main.py`, `container.py`, `settings.py`, `apps/api/src/api/**` (`routes/`, `deps.py`, `crud.py`), `apps/api/src/core/**` (`permissions.py`, `security/`, `cache.py`, `metrics.py`, `request_id.py`, `dates.py`), `apps/api/src/schemas/api.py`, `apps/api/pyproject.toml`, `apps/api/.env.example`, `apps/api/tests/conftest.py`.
 
 Purpose: FastAPI application, one router module per resource, request authentication and authorization, Pydantic schemas, settings.
 
