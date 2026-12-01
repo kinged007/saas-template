@@ -18,4 +18,4 @@ Spec: `specs/1909-project-migration-generation/spec.md`. Conventions: CONV-DATA-
 ## Phase 3 — Polish
 
 - [x] T008 [P] [polish] docs/MIGRATIONS.md — one-line clarification that only the root project revision carries `branch_labels = "project"`; follow-ups chain label-free.
-- [ ] T009 [polish] smoke test + quality gate — `alembic heads` shows exactly template + project heads; run `make db-check`, `make api-lint`, `make api-test` (from `Makefile` / `.github/workflows/ci.yml`); confirm `git status --short` holds only intended files.
+- [x] T009 [polish] smoke test + quality gate — `alembic heads` shows exactly template + project heads; run `make db-check`, `make api-lint`, `make api-test` (from `Makefile` / `.github/workflows/ci.yml`); confirm `git status --short` holds only intended files.
