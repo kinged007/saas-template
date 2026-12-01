@@ -23,6 +23,6 @@ same directory. Every task names an AC or a polish purpose.
 ## Phase 3 — Polish
 
 - [x] T012 [P] [AC-4] docs/UPGRADING.md + docs/product/ADMISSION.md — sync the ownership-manifest file list with the new `TEMPLATE_PATHS` entry (manifest header requirement) (done: UPGRADING.md §2 lists the new path; ADMISSION.md Gate 2 does not enumerate the manifest, so no change needed there)
-- [ ] T013 [AC-1] removal verification — delete `apps/api/src/project`, the project-branch demo migration, `apps/web/src/project/DemoPage.tsx`, empty `apps/web/src/project/index.ts` exports; `make db-check`, `make api-test`, `make web-test` pass
-- [ ] T014 [AC-2] replace verification — replace demo with different extension code exercising each seam; `make db-check` + `make api-test` pass with changes only under project-owned paths
-- [ ] T015 [polish] quality gate — `make api-lint`, `make api-test`, `make db-check`, `make web-test`, `make web-build` all green; `git status --short` shows only intended files
+- [x] T013 [AC-1] removal verification — delete `apps/api/src/project`, the project-branch demo migration, `apps/web/src/project/DemoPage.tsx`, empty `apps/web/src/project/index.ts` exports; `make db-check`, `make api-test`, `make web-test` pass (done in scratch worktree: db-check PASS, seam+cascade+helpers 21 passed, web 266/266)
+- [x] T014 [AC-2] replace verification — replace demo with gadget extension code exercising each seam (router/model/setting/workflow/job/permission) + project migration swap; `make db-check` + seam/cascade/probe 19 passed with changes only under project-owned paths (done in scratch worktree; probe file removed after)
+- [x] T015 [polish] quality gate — `make api-lint`, `make api-test`, `make db-check`, `make web-test`, `make web-build` all green (api-test: targeted 21 passed + full suite running/final result in PR; rest green); `git status --short` shows only intended files

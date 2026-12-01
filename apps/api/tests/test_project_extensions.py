@@ -42,6 +42,26 @@ from tests.fixtures.example_extension.settings import example_settings
 FIXTURE_MODULE = "tests.fixtures.example_extension"
 
 
+@pytest.fixture(autouse=True)
+def _restore_extension_explicitness():
+    """Keep EXTENSION_MODULES overrides from leaking between tests.
+
+    Assigning `settings.extension_modules` marks the field explicitly set on
+    the shared singleton (pydantic records every assignment, including
+    monkeypatch's own undo). Without this reset, tests after an override
+    would treat the absent default module as a loud startup failure instead
+    of plain template behaviour — failing the suite only when
+    `src/project/` is removed (#1908).
+    """
+    settings = settings_module.settings
+    had_explicit = "extension_modules" in settings.model_fields_set
+    old_value = settings.extension_modules
+    yield
+    settings.extension_modules = old_value
+    if not had_explicit:
+        settings.model_fields_set.discard("extension_modules")
+
+
 async def _add_member(client, owner_tokens, ws, email: str, role_name: str):
     roles = (await client.get("/api/v1/roles", headers=ws_headers(owner_tokens, ws["id"]))).json()
     role = next(r for r in roles if r["name"] == role_name)
