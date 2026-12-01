@@ -1,6 +1,6 @@
 # web-app
 
-Paths: `apps/web/src/**` (`App.tsx`, `main.tsx`, `types.ts`, `pages/`, `components/`, `providers/`, `hooks/`, `contexts/`, `lib/`, `utils/`), `apps/web/package.json`, `package-lock.json`, `vite.config.ts`, `tsconfig.json`, `tailwind.config.js`, `components.json`, `postcss.config.js`, `index.html`, `.env.example`, `apps/web/public/**`.
+Paths: `apps/web/src/**` (`App.tsx`, `main.tsx`, `types.ts`, `pages/`, `components/`, `providers/`, `hooks/`, `contexts/`, `lib/`, `utils/`), `apps/web/package.json`, `package-lock.json`, `vite.config.ts`, `tsconfig.json`, `tailwind.config.js`, `components.json`, `index.html`, `.env.example`.
 
 Purpose: Refine v5 single-page app with shadcn/ui components, talking to the API under `/api/v1`.
 
