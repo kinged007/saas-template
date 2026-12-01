@@ -68,6 +68,10 @@ if grep -n "gh pr merge" "$WORKFLOW" "$PROMOTE"; then
 fi
 grep -q 'needs: \[freeze, verify-ci, verify-e2e, promote\]' "$WORKFLOW" \
   || fail "the blocked job must need promote so a promote failure reaches it instead of skipping silent"
+grep -q 'PROMOTE_RESULT: ${{ needs.promote.result }}' "$WORKFLOW" \
+  || fail "the blocked job must forward needs.promote.result so a promote failure is reported as one"
+grep -q 'blocked "$FROZEN_SHA" "$CI_RESULT" "$E2E_RESULT" "$PROMOTE_RESULT" "$RUN_URL"' "$WORKFLOW" \
+  || fail "the blocked step must pass the promote result into promote.sh"
 grep -qF -- '-c "user.name=$BOT_NAME"' "$PROMOTE" \
   || fail "promote.sh must merge with its own bot git identity (the runner has none configured)"
 grep -qF -- 'BOT_EMAIL="41898282+github-actions[bot]@users.noreply.github.com"' "$PROMOTE" \
@@ -216,7 +220,7 @@ export TMP_GH_PR=""
 : > "$TMP_GH_LOG"
 SHAX="$(advance_dev "doomed slice")"
 STAGING_BEFORE="$(git -C "$TMP/work" rev-parse staging)"
-bash "$PROMOTE" blocked "$SHAX" "failure" "success" "http://example.com/run/9"
+bash "$PROMOTE" blocked "$SHAX" "failure" "success" "skipped" "http://example.com/run/9"
 [ "$(git -C "$TMP/work" rev-parse staging)" = "$STAGING_BEFORE" ] \
   || fail "red: staging must stay untouched"
 [ "$(origin_ref staging)" = "$STAGING_BEFORE" ] \
@@ -224,6 +228,8 @@ bash "$PROMOTE" blocked "$SHAX" "failure" "success" "http://example.com/run/9"
 [ "$(calls 'issue create')" = "1" ] || fail "red: exactly one blocked-promotion issue must be opened"
 grep -q "issue create --title Promotion blocked at $SHAX --label agent:triage" "$TMP_GH_LOG" \
   || fail "red: the blocked issue must name the SHA and route to agent:triage"
+grep -q "verification failed for the frozen commit" "$TMP_GH_LOG" \
+  || fail "red: a skipped promote step must report the verification failure, not the promotion step"
 grep -q "http://example.com/run/9" "$TMP_GH_LOG" \
   || fail "red: the blocked issue must link the failed run"
 [ "$(calls 'pr create')" = "0" ] && [ "$(calls 'pr edit')" = "0" ] \
@@ -231,11 +237,22 @@ grep -q "http://example.com/run/9" "$TMP_GH_LOG" \
 echo "ok: red run leaves staging untouched and opens the blocked-promotion issue"
 
 export TMP_GH_ISSUE="11"
-bash "$PROMOTE" blocked "$SHAX" "failure" "failure" "http://example.com/run/10"
+bash "$PROMOTE" blocked "$SHAX" "failure" "failure" "skipped" "http://example.com/run/10"
 [ "$(calls 'issue create')" = "1" ] || fail "red rerun: no second blocked issue may be opened"
 [ "$(calls 'issue comment 11')" = "1" ] \
   || fail "red rerun: the open blocked issue must be updated"
 echo "ok: repeated red runs update the open blocked issue instead of duplicating it"
+
+# --- promote-step failure: the issue must name the promotion step, not verification ---
+: > "$TMP_GH_LOG"
+export TMP_GH_ISSUE=""
+bash "$PROMOTE" blocked "$SHAX" "success" "success" "failure" "http://example.com/run/11"
+[ "$(calls 'issue create')" = "1" ] || fail "promote-failure: exactly one blocked-promotion issue must be opened"
+grep -q "the promotion step failed after verification passed" "$TMP_GH_LOG" \
+  || fail "promote-failure: the blocked issue must name the promotion step instead of verification"
+grep -q "staging may have advanced before the failure" "$TMP_GH_LOG" \
+  || fail "promote-failure: the blocked issue must warn that staging may have advanced"
+echo "ok: promote-step failure names the promotion step and warns staging may have advanced"
 
 # --- fail closed without the fleet credential ---
 cd "$TMP/work"
@@ -246,7 +263,7 @@ echo "ok: missing fleet credential fails closed"
 
 # --- R3: blocked with an empty SHA (freeze failure) files no issue ---
 BEFORE_R3_LINES="$(wc -l < "$TMP_GH_LOG")"
-if bash "$PROMOTE" blocked "" "failure" "failure" "http://example.com/run/0" >/dev/null 2>&1; then
+if bash "$PROMOTE" blocked "" "failure" "failure" "failure" "http://example.com/run/0" >/dev/null 2>&1; then
   fail "R3: blocked with an empty SHA must fail instead of filing a SHA-less issue"
 fi
 [ "$(wc -l < "$TMP_GH_LOG")" = "$BEFORE_R3_LINES" ] \
