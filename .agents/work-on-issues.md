@@ -39,7 +39,7 @@ If the three priority labels do not exist yet, every issue sorts as `UNSET` and 
 
 ## 2. Drop finished, invalid, or claimed issues
 
-The step 1 query already excludes every issue labelled `wontfix`, `needs-human`, `backlog`, `in-progress`, `review-in-progress`, `invalid`, `duplicate`, or `agent:done`. `backlog` means deferred by a person — do not dispatch it. Never touch a skipped issue, even if open.
+The step 1 query already excludes every issue labelled `wontfix`, `needs-human`, `backlog`, `in-progress`, `review-in-progress`, `invalid`, `duplicate`, or `agent:done`. `backlog` means deferred by a person — do not dispatch it. When a milestone starts, the product loop removes `backlog` from its deferred issues so they return to step 1. Never touch a skipped issue, even if open.
 
 ## 3. Find the next unblocked and related open issues
 
@@ -54,7 +54,7 @@ gh issue view <n> --json blockedBy \
   -q '.blockedBy.nodes[] | "\(.number) \(.state) \(.title)"'
 ```
 
-Take issues with no blocker in `OPEN` state. Claim ONE issue; only claim more when they are related or similar to each other, and the more complex the issue, the fewer to claim at the same time. One admitted issue that serves the phase beats five that do not.
+Take issues with no blocker in `OPEN` state. Claim ONE issue; only claim more when they are related or similar to each other, and the more complex the issue, the fewer to claim at the same time. One admitted issue that serves a started milestone beats five that do not.
 If every open issue is blocked by another open issue, stop and report that the backlog is drained or deadlocked.
 
 ## 3a. Claim every selected issue before work (MANDATORY)
@@ -80,12 +80,12 @@ Do not add `agent:done` when releasing early. It marks finished work and is appl
 
 ## 3b. Apply admission Gate 0 before work (MANDATORY)
 
-Read `docs/product/ADMISSION.md`, then assess every claimed issue against Gate 0: until the first release, only three kinds of change are built — work that delivers the update-path guarantee (VISION §4), a security fix, or a fix restoring already-documented behaviour.
+Read `docs/product/ADMISSION.md`, then assess every claimed issue against Gate 0: only three kinds of change are built — work in a started milestone (the issue is in a GitHub milestone whose plan issue is `todo` or `in_progress` per D-08; check with `gh issue view <n> --json milestone -q '.milestone.title'`), a security fix, or a fix restoring already-documented behaviour.
 
 An issue that fails Gate 0 but passes Gates 1–4 is deferred, not built. Defer it and move on to the next candidate — never stop the run on the first deferred issue:
 
 ```bash
-gh issue comment <n> --body "Deferred: Gate 0 / <P0|P1|P2|unlabelled> — <one line: which of the three admitted kinds it is not, and the earliest release it waits for>"
+gh issue comment <n> --body "Deferred: Gate 0 / <P0|P1|P2|unlabelled> — <one line: which of the three admitted kinds it is not, and, if the issue has one, the milestone it waits for>"
 gh issue edit <n> --add-label backlog
 gh issue edit <n> --remove-label in-progress
 ```
