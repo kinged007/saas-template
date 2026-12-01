@@ -203,8 +203,8 @@ echo "$RETARGET_BLOCK" | grep -qF "steps.guard.outputs.code != '1'" \
   && fail "retarget step must not gate on code != '1' (verdict only)"
 echo "$FAIL_BLOCK" | grep -qF "steps.guard.outputs.code == '1'" \
   && fail "fail-loudly step must not gate on code == '1' (crash only)"
-echo "$RETARGET_BLOCK" | grep -q 'exit 1' \
-  || fail "retarget step must exit 1 so a violation fails the check"
+echo "$RETARGET_BLOCK" | grep -vE '^[[:space:]]*(#|$)' | tail -1 | grep -qE '^[[:space:]]*exit 1[[:space:]]*$' \
+  || fail "retarget step must end with exit 1 so a violation fails the check"
 echo "$FAIL_BLOCK" | grep -q 'exit 1' \
   || fail "fail-loudly step must exit 1 so a crashed guard fails the check"
 if echo "$RETARGET_BLOCK$FAIL_BLOCK" | grep -qF 'continue-on-error: true'; then
