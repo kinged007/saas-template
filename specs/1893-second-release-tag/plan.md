@@ -48,6 +48,9 @@ grouped so the touched areas are visible), not from a tag range rooted at
   (this item exercises it, per spec Out of Scope), no `docs/product/DECISIONS.md`
   entry (decision preserves convention), no migration, no code.
 
+CONV-* touched: none (release metadata only — no code, events, API, auth, data,
+web, or config rules apply).
+
 ## Data and contract changes
 
 None. No public interfaces, schemas, persisted data, config keys, or
