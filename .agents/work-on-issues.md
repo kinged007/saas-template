@@ -85,7 +85,7 @@ Read `docs/product/ADMISSION.md`, then assess every claimed issue against Gate 0
 An issue that fails Gate 0 but passes Gates 1–4 is deferred, not built. Defer it and move on to the next candidate — never stop the run on the first deferred issue:
 
 ```bash
-gh issue comment <n> --body "Deferred: Gate 0 / <P0|P1|P2|unlabelled> — <one line: which of the three admitted kinds it is not, and the milestone it waits for>"
+gh issue comment <n> --body "Deferred: Gate 0 / <P0|P1|P2|unlabelled> — <one line: which of the three admitted kinds it is not, and, if the issue has one, the milestone it waits for>"
 gh issue edit <n> --add-label backlog
 gh issue edit <n> --remove-label in-progress
 ```
