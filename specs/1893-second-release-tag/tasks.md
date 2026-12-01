@@ -16,7 +16,7 @@ with neighbours (different files/refs, no dependency).
 - [x] T006 [AC-1] Cut tag `v0.2.0` — annotated tag on `dev`'s head SHA recorded in T001 (`d6bd2c8`); verify with `git merge-base --is-ancestor v0.2.0 dev` (or against `main` if #1880 landed mid-work per T001). Verified exit 0, tag pushed.
 - [x] T007 [AC-3] GitHub release for `v0.2.0` — exactly one published (non-draft) release; notes state `v0.1.0` left exactly as published, name the seed commit of each tag, and state adopters pull `dev` until the first promotion lands. `gh release view` shows `isDraft:false, isPrerelease:false`.
 - [x] T008 [AC-4, AC-6] Seeded-copy QA — in the scratch dir, seed from `v0.1.0` following `docs/UPGRADING.md` §1 verbatim, then take `v0.2.0` per §2 (one-time `--allow-unrelated-histories` first sync), observing extension seams, project Alembic branch, and `TEMPLATE_PATHS` manifest present after the merge. 113 add/add conflicts (diverged histories, fresh seed with no customizations) resolved to the tag side, no markers left, merge committed.
-- [ ] T009 [AC-4] Four verify commands in the seeded copy — run `make db-check`, `make api-test`, `make web-build`, `make web-test`, record each exit code, and paste commands + exit codes in an issue comment.
+- [x] T009 [AC-4] Four verify commands in the seeded copy — run `make db-check`, `make api-test`, `make web-build`, `make web-test`, record each exit code, and paste commands + exit codes in an issue comment. All exit 0: db-check (migration chain clean), api-test (982 passed, 10 skipped), web-build (built in 19.91s), web-test (266 pass, 0 fail). `make web-install` run once first (fresh seed has no `node_modules`; env setup, not a guide step).
 
 ## Polish
 
