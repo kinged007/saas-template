@@ -54,7 +54,7 @@ gh issue view <n> --json blockedBy \
   -q '.blockedBy.nodes[] | "\(.number) \(.state) \(.title)"'
 ```
 
-Take issues with no blocker in `OPEN` state. Claim ONE issue; only claim more when they are related or similar to each other, and the more complex the issue, the fewer to claim at the same time. One admitted issue that serves the phase beats five that do not.
+Take issues with no blocker in `OPEN` state. Claim ONE issue; only claim more when they are related or similar to each other, and the more complex the issue, the fewer to claim at the same time. One admitted issue that serves a started milestone beats five that do not.
 If every open issue is blocked by another open issue, stop and report that the backlog is drained or deadlocked.
 
 ## 3a. Claim every selected issue before work (MANDATORY)
