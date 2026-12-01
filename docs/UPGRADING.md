@@ -157,4 +157,6 @@ bash app/scripts/check-template-paths.sh <commit-before-the-pull> HEAD
 That report lists the template-owned files the update touched (skipping the
 `TEMPLATE_PATHS` project-owned paths under the prefix) and announces
 renames. Record each pulled tag in `app/.template-version` as in §2, and run
-the verify commands in §3 unchanged from the template root (`app/`).
+the verify commands in §3 unchanged from the template root (`app/`). Under a
+prefix the bare (no-argument) run cannot resolve the recorded tag, so always
+pass the two project commits explicitly as above.
