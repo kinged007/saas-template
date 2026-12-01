@@ -177,16 +177,39 @@ grep -qE "^    if: .*github\.event\.pull_request\.base\.ref == 'main'" "$WF" \
 echo "ok: AC-3 trigger filter and base.ref gate pinned"
 
 # --- failure gate: only a verdict (exit 1) retargets; a crash fails loudly ---
-grep -qF 'continue-on-error: true' "$WF" \
+wf_step_block() { # <needle>; print the workflow step block containing <needle>
+  awk -v needle="$1" '
+    function flush() {
+      if (index(buf, needle)) printf "%s", buf
+      buf = ""
+    }
+    /^[[:space:]]*- (name:|uses:)/ { flush() }
+    { buf = buf $0 ORS }
+    END { flush() }
+  ' "$WF"
+}
+GUARD_BLOCK="$(wf_step_block 'id: guard')"
+RETARGET_BLOCK="$(wf_step_block 'name: Retarget to dev')"
+FAIL_BLOCK="$(wf_step_block 'name: Fail on guard error')"
+echo "$GUARD_BLOCK" | grep -qF 'continue-on-error: true' \
   || fail "guard step must set continue-on-error so the verdict and the crash stay separable"
-grep -qF 'echo "code=$code" >> "$GITHUB_OUTPUT"' "$WF" \
+echo "$GUARD_BLOCK" | grep -qF 'echo "code=$code" >> "$GITHUB_OUTPUT"' \
   || fail "guard step must publish its exit code as the code output"
-grep -qF "steps.guard.outcome == 'failure' && steps.guard.outputs.code == '1'" "$WF" \
+echo "$RETARGET_BLOCK" | grep -qF "steps.guard.outcome == 'failure' && steps.guard.outputs.code == '1'" \
   || fail "retarget step must gate on a verdict: outcome failure with code 1"
-grep -qF "steps.guard.outcome == 'failure' && steps.guard.outputs.code != '1'" "$WF" \
+echo "$FAIL_BLOCK" | grep -qF "steps.guard.outcome == 'failure' && steps.guard.outputs.code != '1'" \
   || fail "a fail-loudly step must gate on outcome failure with code other than 1"
-grep -A4 'Fail on guard error' "$WF" | grep -q 'exit 1' \
+echo "$RETARGET_BLOCK" | grep -qF "steps.guard.outputs.code != '1'" \
+  && fail "retarget step must not gate on code != '1' (verdict only)"
+echo "$FAIL_BLOCK" | grep -qF "steps.guard.outputs.code == '1'" \
+  && fail "fail-loudly step must not gate on code == '1' (crash only)"
+echo "$RETARGET_BLOCK" | grep -q 'exit 1' \
+  || fail "retarget step must exit 1 so a violation fails the check"
+echo "$FAIL_BLOCK" | grep -q 'exit 1' \
   || fail "fail-loudly step must exit 1 so a crashed guard fails the check"
+if echo "$RETARGET_BLOCK$FAIL_BLOCK" | grep -qF 'continue-on-error: true'; then
+  fail "continue-on-error must stay on the guard step only"
+fi
 if grep -q "steps.guard.conclusion == 'failure'" "$WF"; then
   fail "retarget must not gate on conclusion: a crashed step shares that conclusion"
 fi
