@@ -22,6 +22,12 @@ set -euo pipefail
 
 : "${GH_TOKEN:?promote.sh refuses to run without GH_TOKEN (the workflow sets it from the FLEET_TOKEN secret)}"
 
+# Identity for the promotion merge commit. A bot identity, never a person's:
+# the runner has no git config, so `git merge` would fail with
+# "fatal: empty ident name" without it (same pattern as merge_queue.py).
+BOT_NAME="github-actions[bot]"
+BOT_EMAIL="41898282+github-actions[bot]@users.noreply.github.com"
+
 MODE="${1:-}"
 case "$MODE" in
   promote|blocked) ;;
@@ -38,7 +44,8 @@ cmd_promote() { # <frozen-sha> <ci-run-url> <e2e-run-url>
     return 0
   fi
   git checkout -q staging
-  git merge -q --no-ff "$sha" -m "Promote $tag"
+  git -c "user.name=$BOT_NAME" -c "user.email=$BOT_EMAIL" \
+    merge -q --no-ff "$sha" -m "Promote $tag"
   git push -q origin staging
   local body="## Promotion $tag -> main
 

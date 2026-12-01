@@ -66,6 +66,12 @@ fi
 if grep -n "gh pr merge" "$WORKFLOW" "$PROMOTE"; then
   fail "AC-8: nothing may merge into main; main moves only via the maintainer"
 fi
+grep -q 'needs: \[freeze, verify-ci, verify-e2e, promote\]' "$WORKFLOW" \
+  || fail "the blocked job must need promote so a promote failure reaches it instead of skipping silent"
+grep -qF -- '-c "user.name=$BOT_NAME"' "$PROMOTE" \
+  || fail "promote.sh must merge with its own bot git identity (the runner has none configured)"
+grep -qF -- 'BOT_EMAIL="41898282+github-actions[bot]@users.noreply.github.com"' "$PROMOTE" \
+  || fail "promote.sh must use the same bot identity as merge_queue.py"
 echo "ok: static workflow contract holds (schedule, dispatch, needs, fleet secret, no main push)"
 
 # --- hermetic fixture: bare origin plus a work clone ---
@@ -88,6 +94,21 @@ export TMP_GH_LOG="$TMP/gh-calls.log" TMP_GH_PR="" TMP_GH_ISSUE=""
 : > "$TMP_GH_LOG"
 
 calls() { grep -cF "gh $1" "$TMP_GH_LOG" || true; }
+
+# The runner has no git identity configured: drop the fixture's local config
+# and point global/system config at an empty file, so the merge only succeeds
+# when promote.sh carries its own (-c user.name/user.email) identity.
+no_identity() {
+  git config --unset user.name
+  git config --unset user.email
+  : > "$TMP/empty-gitconfig"
+  export GIT_CONFIG_GLOBAL="$TMP/empty-gitconfig" GIT_CONFIG_SYSTEM="$TMP/empty-gitconfig"
+  unset GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL
+}
+have_identity() {
+  git config user.email "test@example.com"
+  git config user.name "test"
+}
 
 make_fixture() {
   cd "$TMP"
@@ -140,7 +161,12 @@ cd "$TMP/work"
 SHA1="$(advance_dev "slice one")"
 SHORT1="$(printf '%.7s' "$SHA1")"
 export RELEASE_NOTES="## Slices (fixture)"
+no_identity
 bash "$PROMOTE" promote "$SHA1" "http://example.com/ci/1" "http://example.com/e2e/1"
+[ "$(git -C "$TMP/work" log -1 --format=%an staging)" = "github-actions[bot]" ] \
+  || fail "green: the promotion merge must carry the bot identity, not the runner host"
+[ "$(git -C "$TMP/work" log -1 --format=%ae staging)" = "41898282+github-actions[bot]@users.noreply.github.com" ] \
+  || fail "green: the promotion merge must carry the bot email"
 [ "$(origin_ref staging)" = "$(git -C "$TMP/work" rev-parse staging)" ] \
   || fail "green: origin staging must match the local staging after push"
 [ "$(git -C "$TMP/work" rev-parse 'staging^2')" = "$SHA1" ] \
@@ -159,11 +185,15 @@ echo "ok: green run advances staging and opens the promotion PR with SHA, run li
 
 # A newer verified commit refreshes the open PR instead of opening another.
 export TMP_GH_PR="7"
+have_identity
 SHA2="$(advance_dev "slice two")"
 SHORT2="$(printf '%.7s' "$SHA2")"
+no_identity
 bash "$PROMOTE" promote "$SHA2" "http://example.com/ci/2" "http://example.com/e2e/2"
 [ "$(git -C "$TMP/work" rev-parse 'staging^2')" = "$SHA2" ] \
   || fail "green rerun: staging must merge the newer frozen SHA"
+[ "$(git -C "$TMP/work" log -1 --format=%an staging)" = "github-actions[bot]" ] \
+  || fail "green rerun: the promotion merge must carry the bot identity"
 [ "$(calls 'pr create')" = "1" ] || fail "green rerun: no second promotion PR may be opened"
 [ "$(calls 'pr edit 7')" = "1" ] || fail "green rerun: the open PR must be refreshed"
 grep -q "$SHA2" "$TMP_GH_LOG" || fail "green rerun: the refreshed body must name the newer SHA"

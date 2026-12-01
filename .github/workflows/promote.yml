@@ -93,7 +93,7 @@ jobs:
           RELEASE_NOTES="$RELEASE_NOTES" bash scripts/promote.sh promote "$FROZEN_SHA" "$RUN_URL" "$RUN_URL"
 
   blocked:
-    needs: [freeze, verify-ci, verify-e2e]
+    needs: [freeze, verify-ci, verify-e2e, promote]
     if: failure()
     runs-on: ubuntu-latest
     steps:
