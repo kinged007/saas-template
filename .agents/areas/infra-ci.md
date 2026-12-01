@@ -1,6 +1,6 @@
 # infra-ci
 
-Paths: `infra/docker/**`, `infra/helm/saas-template/**`, `infra/terraform/aws/**`, `.github/workflows/**`, `Makefile`, `scripts/dev.py`, `scripts/nats.sh`, `.pre-commit-config.yaml`, root `package.json` and `package-lock.json`.
+Paths: `infra/docker/**`, `infra/helm/saas-template/**`, `infra/terraform/aws/**`, `.github/workflows/**`, `Makefile`, `scripts/**` (except `db-*.sh`, owned by api-domain), `.pre-commit-config.yaml`, `.editorconfig`, `.template-version`, `TEMPLATE_PATHS`, root `package.json` and `package-lock.json`.
 
 Purpose: local development commands, CI, container images, Kubernetes chart, AWS Terraform.
 
@@ -8,8 +8,8 @@ Entry points:
 - `Makefile`: `make help` lists targets (`setup`, `dev`, `api-test`, `web-test`, `db-check`, `nats-up`, ...).
 - `scripts/dev.py`: supervisor for `make dev`; starts API and web and stops both on exit, signal or crash.
 - `scripts/nats.sh`: NATS JetStream container via plain `docker run`.
-- `.github/workflows/ci.yml`: jobs `api-lint`, `api-test`, `db-check`, `web-build`, `web-test`.
-- `.github/workflows/e2e.yml`: job `web-e2e`, main only.
+- `.github/workflows/ci.yml`: jobs `api-lint`, `api-test`, `db-check`, `web-build`, `web-test`, `web-e2e` (matrix leg, PRs to `dev`/`main`).
+- `.github/workflows/e2e.yml`: job `web-e2e`, on PRs to `main` and pushes to `main`.
 - `infra/docker/`: `Dockerfile.api`, `Dockerfile.web`, `nginx.conf`, dev and prod compose files.
 
 Conventions:
