@@ -22,6 +22,10 @@ Fleet labels: `docs/FLEET.md` is the single source for every `agent:*` label —
 
 Template admission rules: `docs/product/ADMISSION.md`. Optional fleet workflows: `docs/FLEET.md`.
 
+Build only work that belongs to a started milestone (`docs/product/ADMISSION.md` Gate 0),
+security fixes, and fixes that restore documented behaviour. Assess anything else and leave
+it deferred — do not implement it.
+
 ## Enforced rules
 
 "Fleet" rows run only when the repository variable `FLEET_WORKFLOWS` is `true` (`docs/FLEET.md`, Opt in).
