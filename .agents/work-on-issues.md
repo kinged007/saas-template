@@ -80,7 +80,7 @@ Do not add `agent:done` when releasing early. It marks finished work and is appl
 
 ## 3b. Apply admission Gate 0 before work (MANDATORY)
 
-Read `docs/product/ADMISSION.md`, then assess every claimed issue against Gate 0: only three kinds of change are built — work in a started milestone (the issue is in a GitHub milestone and was dispatched), a security fix, or a fix restoring already-documented behaviour.
+Read `docs/product/ADMISSION.md`, then assess every claimed issue against Gate 0: only three kinds of change are built — work in a started milestone (the issue is in a GitHub milestone whose plan issue is `todo` or `in_progress` per D-08; check with `gh issue view <n> --json milestone -q '.milestone.title'`), a security fix, or a fix restoring already-documented behaviour.
 
 An issue that fails Gate 0 but passes Gates 1–4 is deferred, not built. Defer it and move on to the next candidate — never stop the run on the first deferred issue:
 

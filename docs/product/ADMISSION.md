@@ -25,9 +25,10 @@ A change is built only when one of these holds:
 - [ ] it restores behaviour that is already documented (README, `docs/`, or a test).
 
 Milestones are started by the maintainer, in order unless the maintainer says otherwise.
-Fleet agents read "started" from the dispatch: an issue is dispatched, with an `agent:*`
-label and the fleet assignee, only when its milestone is started. A change with no milestone,
-or in a milestone that is not started, fails Gate 0.
+The maintainer records "started" by moving the milestone's plan issue to `todo` or `in_progress` (D-08).
+Check the issue's milestone with `gh issue view <n> --json milestone -q '.milestone.title'`.
+A change with no milestone, or in a milestone whose plan issue is not `todo` or `in_progress`,
+fails Gate 0.
 
 Gate 0 is the one exception to §1 stop-at-the-first-failure rule: a change that fails it is still assessed through Gates 1–4, so the verdict names every gate it fails. Only a change that fails Gate 0 and passes Gates 1–4 is **deferred**, not built; a change that also fails a later gate gets that gate verdict (**Reject**, or **Maintainer** under §5).
 A "small obvious improvement" is a new capability: it fails Gate 0 unless it is in a started milestone, and is deferred only if it survives Gates 1–4.
