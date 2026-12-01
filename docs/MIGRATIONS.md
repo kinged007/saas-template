@@ -41,6 +41,8 @@ This writes
 purpose — plus `depends_on` pointing at the template revision it needs (the
 current `template@head` for the first project migration; later ones descend
 from `project@head`, which already carries that ordering transitively).
+Only the root carries `branch_labels = "project"`; follow-ups chain onto
+`project@head` with `branch_labels = None`.
 `alembic heads` then reports exactly two heads, and
 `alembic upgrade heads` applies both branches, template first.
 

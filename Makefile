@@ -164,10 +164,12 @@ db-new-project:
 	done; \
 	if ls apps/api/alembic/project_versions/*.py >/dev/null 2>&1; then \
 		HEAD_ARGS="--head=project@head"; \
+		LABEL_ARGS=""; \
 	else \
 		HEAD_ARGS="--head=base --depends-on=template@head"; \
+		LABEL_ARGS="--branch-label project"; \
 	fi; \
-	cd apps/api && uv run alembic revision --autogenerate --rev-id "$${REV_ID}" $${HEAD_ARGS} --branch-label project --version-path alembic/project_versions -m "$(m)"
+	cd apps/api && uv run alembic revision --autogenerate --rev-id "$${REV_ID}" $${HEAD_ARGS} $${LABEL_ARGS} --version-path alembic/project_versions -m "$(m)"
 
 db-history:
 	cd apps/api && uv run alembic history
