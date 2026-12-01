@@ -8,7 +8,8 @@
 # same-repository `staging` head may target `main`. A fork branch coincidentally
 # named `staging` fails — the head repo must equal the base repo. PRs whose base
 # is not `main` are ignored (the workflow trigger filter already skips them;
-# this is defense in depth). Exit 0 on pass or ignore, 1 on fail.
+# this is defense in depth). Exit 0 on pass or ignore, 1 on violation,
+# anything else (currently 2 on usage) is a guard error, never a verdict.
 set -euo pipefail
 
 BASE_REF="${1:-}"

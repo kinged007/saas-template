@@ -86,7 +86,34 @@ retarget_step() { # <pr> <state>; same shape as source-guard.yml
   fi
 }
 
-# --- AC-1: feature head to main is retargeted with exactly one comment ---
+# --- crash path: a non-1 exit from the decision script produces no retarget ---
+# Mirrors the workflow gate: only code 1 retargets; any other non-zero code
+# fails loudly with no gh side effects.
+gate() { # <code>; prints the workflow action for a guard exit code
+  case "$1" in
+    0) echo "pass" ;;
+    1) echo "retarget" ;;
+    *) echo "fail" ;;
+  esac
+}
+[ "$(gate 0)" = "pass" ] || fail "code 0 must pass"
+[ "$(gate 1)" = "retarget" ] || fail "code 1 must retarget"
+[ "$(gate 2)" = "fail" ] || fail "code 2 (usage) must fail, not retarget"
+[ "$(gate 127)" = "fail" ] || fail "code 127 (missing script) must fail, not retarget"
+echo "ok: gate maps 0 to pass, 1 to retarget, other to fail"
+: > "$TMP_GH_LOG"
+set +e
+bash "$TMP/does-not-exist.sh" main agent/x "$REPO" "$REPO" >/dev/null 2>&1
+code=$?
+bash "$GUARD" main staging "$REPO" >/dev/null 2>&1
+usage=$?
+set -e
+[ "$code" -ne 1 ] && [ "$code" -ne 0 ] || fail "missing script should exit non-1, non-0 (got $code)"
+[ "$usage" -ne 1 ] && [ "$usage" -ne 0 ] || fail "usage error should exit non-1, non-0 (got $usage)"
+[ "$(gate "$code")" = "fail" ] || fail "missing script must map to fail, not retarget"
+[ "$(gate "$usage")" = "fail" ] || fail "usage error must map to fail, not retarget"
+[ -s "$TMP_GH_LOG" ] && fail "crash path must cause no gh calls"
+echo "ok: crash path (missing script, usage error) causes no retarget"
 : > "$TMP_GH_LOG"
 if bash "$GUARD" main agent/x "$REPO" "$REPO" >/dev/null 2>&1; then
   fail "AC-1 fixture should fail the decision"
@@ -149,12 +176,21 @@ grep -qE "^    if: .*github\.event\.pull_request\.base\.ref == 'main'" "$WF" \
   || fail "job must gate on github.event.pull_request.base.ref == 'main'"
 echo "ok: AC-3 trigger filter and base.ref gate pinned"
 
-# --- failure gate: retarget runs only on the guard verdict, not any failure ---
-grep -qF "steps.guard.conclusion == 'failure'" "$WF" \
-  || fail "retarget step must gate on steps.guard.conclusion == 'failure'"
-grep -qF 'if: failure() && steps.guard.conclusion' "$WF" \
-  || fail "retarget step must keep failure() alongside the guard gate"
-echo "ok: retarget gated on the guard verdict"
+# --- failure gate: only a verdict (exit 1) retargets; a crash fails loudly ---
+grep -qF 'continue-on-error: true' "$WF" \
+  || fail "guard step must set continue-on-error so the verdict and the crash stay separable"
+grep -qF 'echo "code=$code" >> "$GITHUB_OUTPUT"' "$WF" \
+  || fail "guard step must publish its exit code as the code output"
+grep -qF "steps.guard.outcome == 'failure' && steps.guard.outputs.code == '1'" "$WF" \
+  || fail "retarget step must gate on a verdict: outcome failure with code 1"
+grep -qF "steps.guard.outcome == 'failure' && steps.guard.outputs.code != '1'" "$WF" \
+  || fail "a fail-loudly step must gate on outcome failure with code other than 1"
+grep -A4 'Fail on guard error' "$WF" | grep -q 'exit 1' \
+  || fail "fail-loudly step must exit 1 so a crashed guard fails the check"
+if grep -q "steps.guard.conclusion == 'failure'" "$WF"; then
+  fail "retarget must not gate on conclusion: a crashed step shares that conclusion"
+fi
+echo "ok: verdict retargets, crash fails loudly without retarget"
 
 # --- serialization: overlapping runs queue per PR so the marker holds ---
 grep -qF 'group: source-guard-${{ github.event.pull_request.number }}' "$WF" \

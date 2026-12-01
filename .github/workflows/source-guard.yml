@@ -43,6 +43,10 @@ jobs:
           ref: ${{ github.event.pull_request.base.sha }}
       - name: Evaluate the PR head against the branch model
         id: guard
+        # Verdict and crash need different reactions (retarget vs fail
+        # loudly), so the outcome never fails this step directly: the exit
+        # code is captured below and the two steps after this one act on it.
+        continue-on-error: true
         env:
           BASE_REF: ${{ github.event.pull_request.base.ref }}
           HEAD_REF: ${{ github.event.pull_request.head.ref }}
@@ -57,9 +61,16 @@ jobs:
             echo "source-guard: PR is $PR_STATE, nothing to do."
             exit 0
           fi
+          # 0 = pass/ignore, 1 = violation, anything else = guard error
+          # (missing or broken script, bad arguments). Capture the code as
+          # an output so the verdict below is not confused with a crash.
+          set +e
           bash scripts/source-guard.sh "$BASE_REF" "$HEAD_REF" "$HEAD_REPO" "$BASE_REPO"
+          code=$?
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          exit "$code"
       - name: Retarget to dev and comment once
-        if: failure() && steps.guard.conclusion == 'failure'
+        if: steps.guard.outcome == 'failure' && steps.guard.outputs.code == '1'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
@@ -78,3 +89,10 @@ jobs:
             BODY="$(printf '%s\n\nPRs merge into `dev`; only `staging` merges into `main`. This PR has been retargeted to `dev`.' "$MARKER")"
             gh pr comment "$PR_NUMBER" --body "$BODY"
           fi
+      # A crashed guard is never a verdict: fail the check loudly and leave
+      # the PR base unchanged so nobody mistakes the error for a ruling.
+      - name: Fail on guard error
+        if: steps.guard.outcome == 'failure' && steps.guard.outputs.code != '1'
+        run: |
+          echo "source-guard: guard errored (exit ${{ steps.guard.outputs.code }}), not a verdict; failing without retarget." >&2
+          exit 1
