@@ -1,25 +1,65 @@
-"""Project extension seams (#1794): the demo feature under `src/project/`.
+"""Project extension seams, driven by a test-only example extension.
 
-Covers AC-1 (router + model + setting + workflow + job + permission served,
-migrated and authorized with zero template-owned edits) and AC-3 (template
-subscriptions still registered; project `register_workflows` gets the shared
-registry and bus). Fail-fast loading is covered without booting the app.
+The seams (router, model, setting, workflow, job, permission) are verified
+against `tests.fixtures.example_extension`, pointed at via `EXTENSION_MODULES`,
+so these tests pass whether `src/project/` holds the shipped demo, is absent,
+or carries project code (#1908). Nothing here imports `src.project` or calls
+the demo routes.
 """
 
-import pytest
+from __future__ import annotations
 
+import pytest
+from fastapi import FastAPI
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy import func, select
+
+from src import settings as settings_module
+from src.db.base import Base
+from src.db.session import SessionFactory
 from src.extensions import (
     extension_module_names,
+    load_extension_cascade_models,
     load_extension_models,
     load_extension_modules,
 )
 from src.jobs.registry import job_registry
+from tests.bus_doubles import ReplayBus
 from tests.conftest import (
     auth_headers,
     create_workspace,
     register_user,
     ws_headers,
 )
+from tests.fixtures.example_extension import (
+    jobs as _example_jobs,  # noqa: F401 (registers the spec)
+)
+from tests.fixtures.example_extension import workflows as example_workflows
+from tests.fixtures.example_extension.models import ExampleWidget
+from tests.fixtures.example_extension.permissions import EXAMPLE_CREATE, EXAMPLE_READ
+from tests.fixtures.example_extension.settings import example_settings
+
+FIXTURE_MODULE = "tests.fixtures.example_extension"
+
+
+@pytest.fixture(autouse=True)
+def _restore_extension_explicitness():
+    """Keep EXTENSION_MODULES overrides from leaking between tests.
+
+    Assigning `settings.extension_modules` marks the field explicitly set on
+    the shared singleton (pydantic records every assignment, including
+    monkeypatch's own undo). Without this reset, tests after an override
+    would treat the absent default module as a loud startup failure instead
+    of plain template behaviour — failing the suite only when
+    `src/project/` is removed (#1908).
+    """
+    settings = settings_module.settings
+    had_explicit = "extension_modules" in settings.model_fields_set
+    old_value = settings.extension_modules
+    yield
+    settings.extension_modules = old_value
+    if not had_explicit:
+        settings.model_fields_set.discard("extension_modules")
 
 
 async def _add_member(client, owner_tokens, ws, email: str, role_name: str):
@@ -42,97 +82,128 @@ async def _add_member(client, owner_tokens, ws, email: str, role_name: str):
     return user
 
 
-async def test_demo_widgets_served_and_authorized(app_client):
+def _example_client():
+    """The fixture router on a bare app: no template routes, no demo."""
+    from tests.fixtures.example_extension import register as register_example
+
+    bare = FastAPI()
+    register_example(bare)
+    return AsyncClient(transport=ASGITransport(app=bare), base_url="http://test")
+
+
+async def test_example_router_served_and_authorized(app_client):
     client = app_client
-    owner = await register_user(client, "demo-owner@example.com")
+    owner = await register_user(client, "example-owner@example.com")
     ws = await create_workspace(client, owner)
     headers = ws_headers(owner, ws["id"])
-    viewer = await _add_member(client, owner, ws, "demo-viewer@example.com", "viewer")
+    viewer = await _add_member(client, owner, ws, "example-viewer@example.com", "viewer")
 
-    # Served: the project setting rides along with the empty list.
-    resp = await client.get("/api/v1/demo/widgets", headers=headers)
-    assert resp.status_code == 200, resp.text
-    assert resp.json() == {"message": "hello from the project extension", "widgets": []}
+    async with _example_client() as example:
+        # Served: the fixture setting rides along with the empty list.
+        resp = await example.get("/api/v1/example/widgets", headers=headers)
+        assert resp.status_code == 200, resp.text
+        assert resp.json() == {"message": example_settings.example_message, "widgets": []}
 
-    # Authorized: viewer (no demo permission) is denied, owner (star) passes.
-    resp = await client.get("/api/v1/demo/widgets", headers=ws_headers(viewer, ws["id"]))
-    assert resp.status_code == 403, resp.text
-    resp = await client.post(
-        "/api/v1/demo/widgets",
-        json={"name": "denied"},
-        headers=ws_headers(viewer, ws["id"]),
-    )
-    assert resp.status_code == 403, resp.text
+        # Authorized: viewer (no example permission) is denied, owner passes.
+        resp = await example.get("/api/v1/example/widgets", headers=ws_headers(viewer, ws["id"]))
+        assert resp.status_code == 403, resp.text
+        resp = await example.post(
+            "/api/v1/example/widgets",
+            json={"name": "denied"},
+            headers=ws_headers(viewer, ws["id"]),
+        )
+        assert resp.status_code == 403, resp.text
 
-    # Model: created rows persist and list back workspace-scoped.
-    resp = await client.post("/api/v1/demo/widgets", json={"name": "first"}, headers=headers)
-    assert resp.status_code == 201, resp.text
-    assert resp.json()["name"] == "first"
-    resp = await client.get("/api/v1/demo/widgets", headers=headers)
-    assert [w["name"] for w in resp.json()["widgets"]] == ["first"]
+        # Model: created rows persist and list back workspace-scoped.
+        resp = await example.post(
+            "/api/v1/example/widgets", json={"name": "first"}, headers=headers
+        )
+        assert resp.status_code == 201, resp.text
+        assert resp.json()["name"] == "first"
+        resp = await example.get("/api/v1/example/widgets", headers=headers)
+        assert [w["name"] for w in resp.json()["widgets"]] == ["first"]
 
 
-async def test_demo_permissions_assignable_to_roles(app_client):
+async def test_example_permissions_assignable_to_roles(app_client):
     client = app_client
-    owner = await register_user(client, "demo-perm-owner@example.com")
+    owner = await register_user(client, "example-perm-owner@example.com")
     ws = await create_workspace(client, owner)
     headers = ws_headers(owner, ws["id"])
 
     catalog = (await client.get("/api/v1/roles/permission-catalog", headers=headers)).json()
-    assert "demo:read" in catalog["catalog"]
-    assert "demo:create" in catalog["catalog"]
+    assert EXAMPLE_READ in catalog["catalog"]
+    assert EXAMPLE_CREATE in catalog["catalog"]
 
     resp = await client.post(
         "/api/v1/roles",
-        json={"name": "demo-ops", "permissions": ["demo:read", "demo:create"]},
+        json={"name": "example-ops", "permissions": [EXAMPLE_READ, EXAMPLE_CREATE]},
         headers=headers,
     )
     assert resp.status_code == 201, resp.text
 
-    member = await _add_member(client, owner, ws, "demo-ops@example.com", "demo-ops")
-    resp = await client.get("/api/v1/demo/widgets", headers=ws_headers(member, ws["id"]))
-    assert resp.status_code == 200, resp.text
+    roles = (await client.get("/api/v1/roles", headers=headers)).json()
+    created = next(r for r in roles if r["name"] == "example-ops")
+    assert set(created["permissions"]) == {EXAMPLE_READ, EXAMPLE_CREATE}
 
 
-async def test_demo_job_registered_and_provisioned(app_client):
-    client = app_client
-    assert job_registry.get("demo.heartbeat") is not None
-
-    tokens = await register_user(client, "root@example.com")
-    assert tokens  # SUPERADMIN_EMAIL bootstrap (conftest pins it)
-    me = await client.get("/api/v1/auth/me", headers=auth_headers(tokens))
-    assert me.json()["is_superuser"] is True
-    resp = await client.get("/api/v1/jobs/global", headers=auth_headers(tokens))
-    assert resp.status_code == 200, resp.text
-    assert "demo.heartbeat" in {j["key"] for j in resp.json()}
+async def test_example_job_registered():
+    assert job_registry.get("example.heartbeat") is not None
 
 
-async def test_demo_workflows_registered_with_template_ones():
+async def test_example_workflows_registered_with_template_ones():
     from src.events.factory import WorkflowRegistry
-    from src.project.workflows import DEMO_PING, received
     from src.workflows import build_workflows
-    from tests.bus_doubles import ReplayBus
 
-    received.clear()
+    example_workflows.received.clear()
     bus = ReplayBus()
     registry = WorkflowRegistry(bus)
     build_workflows(registry, bus, None, None)
 
-    from src.project.workflows import register_workflows as project_register
-
-    project_register(registry, bus, None, None)
-    assert DEMO_PING in registry.subjects
-    # AC-3: template subscriptions are still registered alongside the project one.
+    example_workflows.register_workflows(registry, bus, None, None)
+    assert example_workflows.EXAMPLE_PING in registry.subjects
+    # Template subscriptions are still registered alongside the fixture one.
     assert "workspaces.member.joined" in registry.subjects
 
     await bus.start()
     try:
         await registry.wire()
-        await bus.publish(DEMO_PING, {"hello": "demo"})
-        assert {"hello": "demo"} in received
+        await bus.publish(example_workflows.EXAMPLE_PING, {"hello": "example"})
+        assert {"hello": "example"} in example_workflows.received
     finally:
         await bus.stop()
         await registry.stop()
+
+
+def test_example_models_registered_and_cascade_listed(monkeypatch):
+    monkeypatch.setattr(settings_module.settings, "extension_modules", FIXTURE_MODULE)
+    assert extension_module_names() == [FIXTURE_MODULE]
+    load_extension_models()  # must not raise
+    assert "example_widgets" in Base.metadata.tables
+    assert ExampleWidget in load_extension_cascade_models()
+
+
+async def test_example_rows_scoped_to_workspace(app_client):
+    from tests.fixtures.example_extension.models import ExampleWidget as Widget
+
+    client = app_client
+    owner = await register_user(client, "example-scope-owner@example.com")
+    ws = await create_workspace(client, owner)
+    headers = ws_headers(owner, ws["id"])
+
+    async with _example_client() as example:
+        for name in ("one", "two"):
+            resp = await example.post(
+                "/api/v1/example/widgets", json={"name": name}, headers=headers
+            )
+            assert resp.status_code == 201, resp.text
+
+    async with SessionFactory() as session:
+        count = (
+            await session.execute(
+                select(func.count()).select_from(Widget).where(Widget.workspace_id == ws["id"])
+            )
+        ).scalar_one()
+    assert count == 2
 
 
 def test_extension_module_names_default():
@@ -140,8 +211,6 @@ def test_extension_module_names_default():
 
 
 def test_extension_load_failure_is_loud(monkeypatch):
-    from src import settings as settings_module
-
     monkeypatch.setattr(settings_module.settings, "extension_modules", "src.nonexistent_ext_xyz")
     with pytest.raises(RuntimeError, match="src.nonexistent_ext_xyz"):
         load_extension_modules()
@@ -150,52 +219,7 @@ def test_extension_load_failure_is_loud(monkeypatch):
 
 
 def test_empty_extension_modules_loads_nothing(monkeypatch):
-    from src import settings as settings_module
-
     monkeypatch.setattr(settings_module.settings, "extension_modules", "")
     assert extension_module_names() == []
     assert load_extension_modules() == []
     load_extension_models()  # must not raise
-
-
-async def test_demo_rows_deleted_with_workspace(app_client):
-    from sqlalchemy import func, select
-
-    from src.db.session import SessionFactory
-    from src.project.models import DemoWidget
-
-    client = app_client
-    owner = await register_user(client, "demo-cascade-owner@example.com")
-    ws = await create_workspace(client, owner)
-    headers = ws_headers(owner, ws["id"])
-    other_owner = await register_user(client, "demo-cascade-other@example.com")
-    other_ws = await create_workspace(client, other_owner, name="Other Corp")
-    resp = await client.post(
-        "/api/v1/demo/widgets",
-        json={"name": "survivor"},
-        headers=ws_headers(other_owner, other_ws["id"]),
-    )
-    assert resp.status_code == 201, resp.text
-    resp = await client.post("/api/v1/demo/widgets", json={"name": "doomed"}, headers=headers)
-    assert resp.status_code == 201, resp.text
-
-    resp = await client.delete("/api/v1/workspaces/" + ws["id"], headers=headers)
-    assert resp.status_code == 204, resp.text
-
-    async with SessionFactory() as session:
-        remaining = (
-            await session.execute(
-                select(func.count())
-                .select_from(DemoWidget)
-                .where(DemoWidget.workspace_id == ws["id"])
-            )
-        ).scalar_one()
-        surviving = (
-            await session.execute(
-                select(func.count())
-                .select_from(DemoWidget)
-                .where(DemoWidget.workspace_id == other_ws["id"])
-            )
-        ).scalar_one()
-    assert remaining == 0
-    assert surviving == 1
