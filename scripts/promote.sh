@@ -7,7 +7,7 @@
 # exist — the workflow fetches them before calling):
 #   RELEASE_NOTES="$(make release-notes BASE=main HEAD=<frozen-sha>)" \
 #     bash scripts/promote.sh promote <frozen-sha> <ci-run-url> <e2e-run-url>
-#   bash scripts/promote.sh blocked <frozen-sha> <ci-result> <e2e-result> <run-url>
+#   bash scripts/promote.sh blocked <frozen-sha> <ci-result> <e2e-result> <promote-result> <run-url>
 #
 # promote: exit 0 with no push, PR or issue change when staging already
 #   contains the frozen SHA. Otherwise merge the SHA into staging
@@ -21,6 +21,12 @@
 set -euo pipefail
 
 : "${GH_TOKEN:?promote.sh refuses to run without GH_TOKEN (the workflow sets it from the FLEET_TOKEN secret)}"
+
+# Identity for the promotion merge commit. A bot identity, never a person's:
+# the runner has no git config, so `git merge` would fail with
+# "fatal: empty ident name" without it (same pattern as merge_queue.py).
+BOT_NAME="github-actions[bot]"
+BOT_EMAIL="41898282+github-actions[bot]@users.noreply.github.com"
 
 MODE="${1:-}"
 case "$MODE" in
@@ -38,7 +44,8 @@ cmd_promote() { # <frozen-sha> <ci-run-url> <e2e-run-url>
     return 0
   fi
   git checkout -q staging
-  git merge -q --no-ff "$sha" -m "Promote $tag"
+  git -c "user.name=$BOT_NAME" -c "user.email=$BOT_EMAIL" \
+    merge -q --no-ff "$sha" -m "Promote $tag"
   git push -q origin staging
   local body="## Promotion $tag -> main
 
@@ -58,11 +65,23 @@ ${RELEASE_NOTES:-}"
   fi
 }
 
-cmd_blocked() { # <frozen-sha> <ci-result> <e2e-result> <run-url>
-  local sha="$1" ci_result="$2" e2e_result="$3" run_url="$4"
+cmd_blocked() { # <frozen-sha> <ci-result> <e2e-result> <promote-result> <run-url>
+  local sha="$1" ci_result="$2" e2e_result="$3" promote_result="$4" run_url="$5"
   [ -n "$sha" ] || { echo "blocked: refusing to file a SHA-less blocked issue (freeze produced no SHA)" >&2; return 1; }
   local title="Promotion blocked at $sha"
-  local body="Promotion of dev@$(short "$sha") is blocked: verification failed for the frozen commit.
+  local body
+  if [ "$promote_result" = "failure" ]; then
+    body="Promotion of dev@$(short "$sha") is blocked: the promotion step failed after verification passed.
+
+- ci: $ci_result ($run_url)
+- e2e: $e2e_result ($run_url)
+- staging may have advanced before the failure; check the promote job logs.
+
+Full SHA: $sha
+
+Fix the promotion step, then re-run the promote workflow; it verifies the new head."
+  else
+    body="Promotion of dev@$(short "$sha") is blocked: verification failed for the frozen commit.
 
 - ci: $ci_result ($run_url)
 - e2e: $e2e_result ($run_url)
@@ -70,6 +89,7 @@ cmd_blocked() { # <frozen-sha> <ci-result> <e2e-result> <run-url>
 Full SHA: $sha
 
 Re-run the promote workflow once dev is green again; it verifies the new head."
+  fi
   local existing
   existing="$(gh issue list --search "$title in:title" --state open --json number --jq '.[0].number // empty')"
   if [ -n "$existing" ]; then
@@ -85,6 +105,6 @@ if [ "$MODE" = "promote" ]; then
   [ "$#" -eq 4 ] || { echo "usage: $0 promote <frozen-sha> <ci-run-url> <e2e-run-url>" >&2; exit 1; }
   cmd_promote "$2" "$3" "$4"
 else
-  [ "$#" -eq 5 ] || { echo "usage: $0 blocked <frozen-sha> <ci-result> <e2e-result> <run-url>" >&2; exit 1; }
-  cmd_blocked "$2" "$3" "$4" "$5"
+  [ "$#" -eq 6 ] || { echo "usage: $0 blocked <frozen-sha> <ci-result> <e2e-result> <promote-result> <run-url>" >&2; exit 1; }
+  cmd_blocked "$2" "$3" "$4" "$5" "$6"
 fi

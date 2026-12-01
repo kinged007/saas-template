@@ -93,7 +93,7 @@ jobs:
           RELEASE_NOTES="$RELEASE_NOTES" bash scripts/promote.sh promote "$FROZEN_SHA" "$RUN_URL" "$RUN_URL"
 
   blocked:
-    needs: [freeze, verify-ci, verify-e2e]
+    needs: [freeze, verify-ci, verify-e2e, promote]
     if: failure()
     runs-on: ubuntu-latest
     steps:
@@ -107,10 +107,11 @@ jobs:
           FROZEN_SHA: ${{ needs.freeze.outputs.sha }}
           CI_RESULT: ${{ needs.verify-ci.result }}
           E2E_RESULT: ${{ needs.verify-e2e.result }}
+          PROMOTE_RESULT: ${{ needs.promote.result }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
-          bash scripts/promote.sh blocked "$FROZEN_SHA" "$CI_RESULT" "$E2E_RESULT" "$RUN_URL"
+          bash scripts/promote.sh blocked "$FROZEN_SHA" "$CI_RESULT" "$E2E_RESULT" "$PROMOTE_RESULT" "$RUN_URL"
       - name: Report the freeze failure
         if: ${{ needs.freeze.outputs.sha == '' }}
         run: |
