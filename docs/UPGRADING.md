@@ -175,6 +175,7 @@ complete list.
 | `~/.local/share/saas-template/pgdata` (embedded Postgres) | `~/.local/share/sproutkit/pgdata` | Stop the stack, `mv` the directory, restart |
 | `~/.config/saas-template/.env` (config-file path) | `~/.config/sproutkit/.env` | Move the file if you use it |
 | Database `saas_template` (compose, Helm, Terraform defaults) | `sproutkit` | Rename the database (or dump and restore); sessions and data carry over |
+| Compose volumes `saas-template_saas_template_pg` / `saas-template_saas_template_nats` (dev: `<project>_saas_template_pg`) | `sproutkit_sproutkit_pg` / `sproutkit_sproutkit_nats` | Move the data before the first `up` on the new stack (dump from the old project stack and restore into the new one, or copy with `docker run --rm -v <old>:/from -v <new>:/to`); otherwise the new stack mounts empty volumes and the data looks missing |
 | NATS stream `SAAS_TEMPLATE`, server/queue `saas-template*` | `SPROUTKIT`, `sproutkit*` | Drain the old stream, then delete it after the upgrade |
 | Web lock key `saas-template:auth-refresh` | `sproutkit:auth-refresh` | No action: lock names are ephemeral |
 | TOTP issuer `SaaS Template API` | `SproutKit API` | No action: the issuer is display-only; existing enrollments keep working |
