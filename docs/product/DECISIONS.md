@@ -4,7 +4,7 @@
 > ID. Changing one needs the maintainer
 > ([ADMISSION.md §5](ADMISSION.md#5-what-needs-the-maintainer)).
 >
-> **Status:** Proposed. D-01 to D-06 are already agreed; D-07 and D-08 are accepted by merging the PR
+> **Status:** Proposed. D-01 to D-06 are already agreed; D-07 to D-09 are accepted by merging the PR
 > that adds each. This file becomes their canonical record when merged. Open items are at the
 > bottom and are **not** decided.
 
@@ -136,6 +136,24 @@ started (`todo`, `in_progress`) or not (`backlog`). The maintainer starts a mile
 **Means:** ADMISSION Gate 0 admits a change that belongs to a started milestone, a security
 fix, or a fix restoring documented behaviour. Work in a milestone that is not started is
 assessed and deferred (`backlog`), not built. This replaces D-05.
+
+---
+
+## D-09 — Localisation is plumbing, built first
+
+**Accepted:** pending — accepted when the maintainer merges the PR that adds it
+
+**Decision:** Localisation is plumbing (P4): almost every B2B SaaS needs it and none
+differentiates on it. The API and the web app both support more than one language. The
+milestone `00b - Localisation` is ordered after `00 - Make it updatable` and before
+`01 - Messaging & Notifications`, so string extraction lands before the first release and
+before milestones 01–05 add their user-facing text. The template ships English and a
+pseudo-locale; adopters add other languages.
+
+**Means:** ADMISSION Gate 1 lists localisation as plumbing. Once `00b - Localisation` is done,
+a change that adds user-facing text without using the message catalogs fails Gate 2 and is
+returned with that condition. Adding a language is a documented edit point. The
+dependencies the milestone needs are approved separately (ADMISSION §5).
 
 ---
 
