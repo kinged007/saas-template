@@ -1,6 +1,6 @@
 # infra-ci
 
-Paths: `infra/docker/**`, `infra/helm/saas-template/**`, `infra/terraform/aws/**`, `.github/workflows/**`, `Makefile`, `scripts/dev.py`, `scripts/nats.sh`, `.pre-commit-config.yaml`, root `package.json` and `package-lock.json`.
+Paths: `infra/docker/**`, `infra/helm/saas-template/**`, `infra/terraform/aws/**`, `.github/workflows/**`, `Makefile`, `scripts/**` (except `db-*.sh`, owned by api-domain), `.pre-commit-config.yaml`, `.editorconfig`, `.template-version`, `TEMPLATE_PATHS`, root `package.json` and `package-lock.json`.
 
 Purpose: local development commands, CI, container images, Kubernetes chart, AWS Terraform.
 
