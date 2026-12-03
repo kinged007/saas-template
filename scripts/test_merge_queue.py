@@ -279,6 +279,21 @@ class HeadChecksTest(unittest.TestCase):
         self.assertEqual(mq.classify_checks(None, runs, now=now), "wait")
         self.assertEqual(mq.classify_checks(None, list(reversed(runs)), now=now), "wait")
 
+    def test_queued_rerun_without_started_at_waits(self):
+        # R1: a queued re-run has no started_at yet; it still wins the
+        # collapse over an older completed sibling so the gate waits.
+        for status in ("queued", "in_progress"):
+            with self.subTest(status=status):
+                runs = [
+                    {"name": "api-test", "status": "completed",
+                     "conclusion": "success",
+                     "started_at": "2026-12-01T10:00:00Z"},
+                    {"name": "api-test", "status": status, "conclusion": None},
+                ]
+                self.assertEqual(mq.classify_checks(None, runs), "wait")
+                self.assertEqual(
+                    mq.classify_checks(None, list(reversed(runs))), "wait")
+
     def test_stale_newest_pending_fails(self):
         # AC-3: the STALE_PENDING_S rule applies to the surviving newest run.
         now = datetime(2026, 12, 1, 12, tzinfo=timezone.utc).timestamp()

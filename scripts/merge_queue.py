@@ -209,6 +209,10 @@ def _started_at_s(value):
 def _newest_key(run):
     """Sort key for the newest-per-name collapse: the greatest wins."""
     s = _started_at_s(run.get("started_at"))
+    if s is None and (run.get("status") or "").strip() != "completed":
+        # Queued runs have no started_at yet; rank the in-flight re-run
+        # above completed siblings so the gate waits instead of merging.
+        return (True, float("inf"), run.get("details_url") or "")
     return (s is not None, s or 0, run.get("details_url") or "")
 
 
