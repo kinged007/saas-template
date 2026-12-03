@@ -356,7 +356,7 @@ afterwards, so the loop never acts twice.
 | `dev` red and not reverted | `git revert <sha>` with the subject and body format in [Red `dev`](#red-dev), push the revert to `dev`, reopen the issue and add `agent:ci-fix`. | none |
 | Branch guard issue open | Read the diagnosis in the issue. Fix with a new commit that reverts the push. Never force push. Close the issue. | none |
 | Promotion | Merge a `dev` commit into `staging` with a merge commit, then open a PR from `staging` to `main`; the maintainer approves it from a distinct identity (self-approval does not count) and merges it with a merge commit. `make release-notes BASE=main HEAD=staging` prints the PR body slices. `make release-candidate` for a local click-through is tracked in issue #1890. | none |
-| Stale branches | Delete each remote branch with no open PR, never `dev`/`staging`/`main`: list with `gh api repos/{owner}/{repo}/branches --paginate --jq '.[].name'` against `gh pr list --state open --json headRefName`, then `gh api repos/{owner}/{repo}/git/refs/heads/<branch> --method DELETE` per branch. | none |
+| Stale branches | Delete each remote branch with no open PR, never `dev`/`staging`/`main`: list with `gh api repos/{owner}/{repo}/branches --paginate --jq '.[].name'` against `gh pr list --state open --limit 100 --json headRefName`, then `gh api repos/{owner}/{repo}/git/refs/heads/<branch> --method DELETE` per branch. | none |
 
 ## Enforcement
 
@@ -398,7 +398,7 @@ Checks that a person or agent runs from the repository root:
 | Branches exist | `gh api repos/{owner}/{repo}/branches/dev --jq .name` and the same for `staging` | prints the name |
 | Rulesets active | `gh api repos/{owner}/{repo}/rulesets --jq '.[] \| {name, enforcement}'` | `main protection`, `staging protection`, `dev protection`, all `active` |
 | Fleet bypass on `staging`/`dev` only | `for id in $(gh api repos/{owner}/{repo}/rulesets --jq '.[].id'); do gh api repos/{owner}/{repo}/rulesets/$id --jq '{name, bypass_actors}'; done` | `staging protection` bypass `always` for the fleet user, `dev protection` bypass `pull_request`, `main protection` none |
-| No stale branches | `gh api repos/{owner}/{repo}/branches --paginate --jq '.[].name'` compared against `gh pr list --state open --json headRefName` | every non-long-lived branch has an open PR |
+| No stale branches | `gh api repos/{owner}/{repo}/branches --paginate --jq '.[].name'` compared against `gh pr list --state open --limit 100 --json headRefName` | every non-long-lived branch has an open PR |
 | Rebase merge off, branches deleted on merge | `gh api repos/{owner}/{repo} --jq '[.allow_rebase_merge,.delete_branch_on_merge]'` | `[false,true]` |
 | Secret exists | `gh secret list \| grep -w FLEET_TOKEN` | one line |
 | Variable set | `gh variable list \| grep FLEET_WORKFLOWS` | `true` |
