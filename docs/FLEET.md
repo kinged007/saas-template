@@ -355,7 +355,7 @@ afterwards, so the loop never acts twice.
 | Merge queue not running | Start it: `gh workflow run merge-queue.yml`. Preview the decisions with `python3 scripts/merge_queue.py --dry-run`. | none |
 | `dev` red and not reverted | `git revert <sha>` with the subject and body format in [Red `dev`](#red-dev), push the revert to `dev`, reopen the issue and add `agent:ci-fix`. | none |
 | Branch guard issue open | Read the diagnosis in the issue. Fix with a new commit that reverts the push. Never force push. Close the issue. | none |
-| Promotion | Merge a `dev` commit into `staging` with a merge commit, then open a PR from `staging` to `main` and merge it with a merge commit. `make release-notes BASE=main HEAD=staging` prints the PR body slices. `make release-candidate` for a local click-through is tracked in issue #1890. | none |
+| Promotion | Merge a `dev` commit into `staging` with a merge commit, then open a PR from `staging` to `main`; the maintainer approves it from a distinct identity (self-approval does not count) and merges it with a merge commit. `make release-notes BASE=main HEAD=staging` prints the PR body slices. `make release-candidate` for a local click-through is tracked in issue #1890. | none |
 | Stale branches | Delete each remote branch with no open PR, never `dev`/`staging`/`main`: list with `gh api repos/{owner}/{repo}/branches --paginate --jq '.[].name'` against `gh pr list --state open --json headRefName`, then `gh api repos/{owner}/{repo}/git/refs/heads/<branch> --method DELETE` per branch. | none |
 
 ## Enforcement
@@ -370,7 +370,7 @@ with `gh api` read-backs: the rulesets `main protection`, `staging protection` a
 
 | Rule | Enforced by | Mode | How |
 |---|---|---|---|
-| `main` requires a PR with 1 approving review, merge commits only, and green `source-guard`, `web-e2e`, `api-test` | Ruleset `main protection` | host-enforced | Refuses direct pushes, non-merge methods, and merges without review or with red checks |
+| `main` requires a PR with 1 approving review, merge commits only, and green `source-guard`, `web-e2e`, `api-test` | Ruleset `main protection` | host-enforced | Refuses direct pushes, non-merge methods, and merges without review or with red checks; the required approval comes from the maintainer on a distinct identity (the fleet credential opens the promotion PR, and GitHub does not count self-approval) |
 | `dev` requires a PR, squash merges only, and green `api-test` | Ruleset `dev protection` | host-enforced | Refuses direct pushes and non-squash methods; the fleet identity bypasses the PR requirement for the queue's automated revert |
 | `staging` refuses force push, deletion, and non-fleet updates | Ruleset `staging protection` | host-enforced | Refuses force push and deletion; the `update` rule admits only the fleet identity |
 | No force push or branch deletion on `dev`, `staging`, `main` | Rulesets, plus `branch-guard.yml`, `scripts/branch-guard.sh` | host-enforced, detective cover | Rulesets refuse; the guard opens a `needs-human` issue |
