@@ -9,8 +9,13 @@ appending migrations exactly like now.
 Change models, then generate (14-digit UTC timestamp id per DECISIONS D-04):
 
 ```bash
+cd apps/api && uv run alembic upgrade heads   # migrate to the current heads first (autogenerate diffs the live database)
 make db-new m="add index on users.email"
 ```
+
+Migrating first matters: `alembic revision --autogenerate` diffs the **live
+database** against the models, so a database behind head fails (`Target
+database is not up to date`) or yields an empty diff.
 
 This writes `apps/api/alembic/versions/<YYYYMMDDHHMMSS>_<slug>.py` with a
 matching `revision` id.
