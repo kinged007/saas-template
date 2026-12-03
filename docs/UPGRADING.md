@@ -176,7 +176,7 @@ complete list.
 | `~/.config/saas-template/.env` (config-file path) | `~/.config/sproutkit/.env` | Move the file if you use it |
 | Database `saas_template` (compose, Helm, Terraform defaults) | `sproutkit` | Rename the database (or dump and restore); sessions and data carry over |
 | Compose volumes `saas-template_saas_template_pg` / `saas-template_saas_template_nats` (dev: `<project>_saas_template_pg`) | `sproutkit_sproutkit_pg` / `sproutkit_sproutkit_nats` | Move the data before the first `up` on the new stack (dump from the old project stack and restore into the new one, or copy with `docker run --rm -v <old>:/from -v <new>:/to`); otherwise the new stack mounts empty volumes and the data looks missing |
-| NATS stream `SAAS_TEMPLATE`, server/queue `saas-template*` | `SPROUTKIT`, `sproutkit*` | Drain the old stream, then delete it after the upgrade |
+| NATS stream `SAAS_TEMPLATE`, server/queue `saas-template*` | `SPROUTKIT`, `sproutkit*` | Drain the old stream, then delete the legacy `SAAS_TEMPLATE` stream before starting the new API build (`_ensure_stream` calls `add_stream` for `SPROUTKIT`, which NATS rejects while the old stream still binds those subjects, so `start()` fails) |
 | Web lock key `saas-template:auth-refresh` | `sproutkit:auth-refresh` | No action: lock names are ephemeral |
 | TOTP issuer `SaaS Template API` | `SproutKit API` | No action: the issuer is display-only; existing enrollments keep working |
 | Helm chart `infra/helm/saas-template`, release/secret names | `infra/helm/sproutkit` | Point your release at the new chart path and names |
