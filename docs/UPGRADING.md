@@ -15,7 +15,7 @@ produces 9–11 add/add conflicts on an unchanged tree only ten commits later
 2. Create your project at exactly that tag. Clone the tag and drop the template
    history, then commit:
    ```bash
-   git clone --branch vX.Y.Z https://github.com/kinged007/saas-template.git myapp
+   git clone --branch vX.Y.Z https://github.com/kinged007/sproutkit.git myapp
    cd myapp && rm -rf .git
    git init && git add -A && git commit -m "seed from template vX.Y.Z (<sha>)"
    ```
@@ -27,7 +27,7 @@ produces 9–11 add/add conflicts on an unchanged tree only ten commits later
    path-check script in §2 starts from your seed.
 3. Link the template history, read-only — never push to it:
    ```bash
-   git remote add template https://github.com/kinged007/saas-template.git
+   git remote add template https://github.com/kinged007/sproutkit.git
    git remote set-url --push template no-push
    git fetch template --tags
    ```
@@ -129,7 +129,7 @@ example a monorepo with the template in `app/`), import and update it with
 `git subtree` under a prefix instead of the root merge in §2:
 
 ```bash
-git remote add template https://github.com/kinged007/saas-template.git
+git remote add template https://github.com/kinged007/sproutkit.git
 git remote set-url --push template no-push
 git fetch template --tags
 git subtree add --prefix=app vX.Y.Z --squash
@@ -160,3 +160,29 @@ renames. Record each pulled tag in `app/.template-version` as in §2, and run
 the verify commands in §3 unchanged from the template root (`app/`). Under a
 prefix the bare (no-argument) run cannot resolve the recorded tag, so always
 pass the two project commits explicitly as above.
+
+## 6. One-time migration: `saas-template` → `sproutkit` names
+
+The rebrand release renames every identifier that encoded the old product
+name. There is no code migration: merge the release tag as in §2, then apply
+the moves below once. Nothing is renamed silently — this table is the
+complete list.
+
+| Old | New | What moves |
+|---|---|---|
+| `saas-template-api` (PyPI/package, `APP_NAME`, health payloads) | `sproutkit-api` | Reinstall the API (`make api-install`); update any `APP_NAME` override |
+| `saas-template-web` (npm package) | `sproutkit-web` | Reinstall the web app (`make web-install`) |
+| `~/.local/share/saas-template/pgdata` (embedded Postgres) | `~/.local/share/sproutkit/pgdata` | Stop the stack, `mv` the directory, restart |
+| `~/.config/saas-template/.env` (config-file path) | `~/.config/sproutkit/.env` | Move the file if you use it |
+| Database `saas_template` (compose, Helm, Terraform defaults) | `sproutkit` | Rename the database (or dump and restore); sessions and data carry over |
+| NATS stream `SAAS_TEMPLATE`, server/queue `saas-template*` | `SPROUTKIT`, `sproutkit*` | Drain the old stream, then delete it after the upgrade |
+| Web lock key `saas-template:auth-refresh` | `sproutkit:auth-refresh` | No action: lock names are ephemeral |
+| TOTP issuer `SaaS Template API` | `SproutKit API` | No action: the issuer is display-only; existing enrollments keep working |
+| Helm chart `infra/helm/saas-template`, release/secret names | `infra/helm/sproutkit` | Point your release at the new chart path and names |
+| `github.com/kinged007/saas-template` (clone URL, template remote) | `github.com/kinged007/sproutkit` | `git remote set-url template <new-url>`; GitHub redirects the old slug |
+
+Keep using the old config path, data directory or database name and the app
+still starts, but on the new names: the app reads and writes only the new
+paths, so the old data looks missing rather than broken. Move the data as
+above and verify with §3 — a checkout on the previous tag, after following
+this section, starts with its existing local data and sessions intact.
