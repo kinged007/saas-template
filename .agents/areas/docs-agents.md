@@ -11,6 +11,7 @@ Entry points:
 - `.agents/areas/`: this area map.
 
 Conventions:
+- New `agent:*` labels must be classified in `docs/FLEET.md`; `make label-contract` fails when `.agents/` prose and label descriptions drift.
 - `AGENTS.md` says `npx codesight --wiki` regenerates the `.codesight` wiki.
 - `docs/OPERATIONS.md` covers request tracing, retention, backup and restore.
 - `docs/FEATURE_FLAGS.md`: flags are stored in `workspaces.flags`; a missing key means enabled.
@@ -18,4 +19,5 @@ Conventions:
 Pitfalls:
 - `docs/ARCHITECTURE.md` describes the web app as Refine + Antd; `apps/web/package.json` has no `antd` and the code uses shadcn/ui.
 
-Checks: none defined in the repo's docs or CI.
+Checks:
+- `make label-contract` (`./scripts/check-label-contract.sh`)
