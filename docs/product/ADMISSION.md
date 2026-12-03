@@ -37,7 +37,7 @@ A "small obvious improvement" is a new capability: it fails Gate 0 unless it is 
 
 - [ ] It is plumbing that almost every multi-tenant B2B SaaS needs: identity, tenancy,
       authorisation, membership, API keys and machine access, audit, events, jobs, webhooks,
-      feature flags, notifications, files, observability, deployment.
+      feature flags, notifications, files, localisation, observability, deployment.
 - [ ] It is **not** a domain feature (orders, invoices, projects, CRM, chat features…).
 - [ ] It does **not** grow the demo surface (messages) beyond what is needed to exercise
       plumbing.
