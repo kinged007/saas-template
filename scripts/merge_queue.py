@@ -206,6 +206,16 @@ def _started_at_s(value):
         return None
 
 
+def _newest_key(run):
+    """Sort key for the newest-per-name collapse: the greatest wins."""
+    s = _started_at_s(run.get("started_at"))
+    if s is None and (run.get("status") or "").strip() != "completed":
+        # Queued runs have no started_at yet; rank the in-flight re-run
+        # above completed siblings so the gate waits instead of merging.
+        return (True, float("inf"), run.get("details_url") or "")
+    return (s is not None, s or 0, run.get("details_url") or "")
+
+
 def is_queue_run(run):
     """True for the merge queue's own `merge` job (workflow `merge-queue`).
 
@@ -229,9 +239,10 @@ def classify_checks(status_state, runs, now=None):
     """Fold legacy commit statuses + check runs into pass|fail|wait.
 
     status_state is None when zero commit statuses exist (the legacy API
-    always says pending then). A fail anywhere wins over a wait. Zero check
-    runs plus zero statuses means no CI ever reported: fail so the PR is
-    routed out instead of waiting forever. A pending check older than
+    always says pending then). Only the newest run per check name counts, so
+    a re-run green at the same SHA passes. A fail anywhere wins over a wait.
+    Zero check runs plus zero statuses means no CI ever reported: fail so the
+    PR is routed out instead of waiting forever. A pending check older than
     STALE_PENDING_S is stuck, not slow, and fails the same way.
     """
     if now is None:
@@ -241,6 +252,12 @@ def classify_checks(status_state, runs, now=None):
     pending_since = []
     relevant = [r for r in (runs or [])
                 if isinstance(r, dict) and not is_queue_run(r)]
+    latest = {}
+    for r in relevant:
+        name = r.get("name") or ""
+        if name not in latest or _newest_key(r) > _newest_key(latest[name]):
+            latest[name] = r
+    relevant = list(latest.values())
     for r in relevant:
         status = (r.get("status") or "").strip()
         conclusion = r.get("conclusion")
