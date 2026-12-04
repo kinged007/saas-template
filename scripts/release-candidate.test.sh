@@ -37,6 +37,10 @@ grep -qF -- 'exec make' "$RC" \
   || fail "script must exec make dev so dev.py keeps its no-orphan teardown"
 grep -qF -- 'worktree add --detach' "$RC" \
   || fail "script must create a detached worktree at exactly the SHA"
+grep -qF -- 'EMBEDDED_DB_DIR:-$WT/.embedded-db' "$RC" \
+  || fail "script must default EMBEDDED_DB_DIR to a worktree-local dir"
+grep -qF -- "tr -d" "$RC" \
+  || fail "script must strip control characters before printing the promotion body"
 ok "static promotion-PR lookup contract holds"
 
 # --- hermetic fixture: bare origin plus a work clone ---
@@ -59,7 +63,7 @@ STUB
 cat > "$STUBBIN/make" <<'STUB'
 #!/usr/bin/env bash
 echo "make $*" >> "$TMP_MAKE_LOG"
-if [ "${TMP_MAKE_FAIL:-}" = "$2" ]; then echo "make $2 failed (fixture)" >&2; exit 1; fi
+if [ "${TMP_MAKE_FAIL:-}" = "$3" ]; then echo "make $3 failed (fixture)" >&2; exit 1; fi
 exit 0
 STUB
 chmod +x "$STUBBIN/gh" "$STUBBIN/make"
@@ -153,5 +157,30 @@ bash "$RC" "$SHA3" > "$TMP/out4" 2> "$TMP/err4"
 grep -qF "Closed promotion body" "$TMP/out4" || fail "closed fallback: most recently closed PR body must print"
 grep -qF -- "--state closed" "$TMP_GH_LOG" || fail "closed fallback: must query closed staging->main PRs"
 ok "closed fallback: most recently closed body prints"
+
+# --- setup failure stops before db-check/dev ---
+SHA4="$(cd "$TMP/work" && git checkout -q feature && git commit -q --allow-empty -m "fourth slice" && git rev-parse HEAD)"
+SHORT4="$(git -C "$TMP/work" rev-parse --short "$SHA4")"
+WT4="$TMP/work-$SHORT4"
+: > "$TMP_GH_LOG"; : > "$TMP_MAKE_LOG"
+export TMP_MAKE_FAIL="setup" TMP_GH_PR_OPEN="" TMP_GH_PR_CLOSED="" TMP_GH_BODY="" TMP_GH_FAIL_LIST="" TMP_GH_FAIL_VIEW=""
+if bash "$RC" "$SHA4" > "$TMP/out5" 2> "$TMP/err5"; then fail "setup failure must exit non-zero"; fi
+grep -qF -- "-C $WT4 setup" "$TMP_MAKE_LOG" || fail "setup failure: make setup must have run"
+grep -qF -- "-C $WT4 db-check" "$TMP_MAKE_LOG" && fail "setup failure: make db-check must not run"
+grep -qF -- "-C $WT4 dev" "$TMP_MAKE_LOG" && fail "setup failure: make dev must not run"
+ok "setup failure: stops before db-check/dev"
+
+# --- db-check failure stops before dev ---
+SHA5="$(cd "$TMP/work" && git checkout -q feature && git commit -q --allow-empty -m "fifth slice" && git rev-parse HEAD)"
+SHORT5="$(git -C "$TMP/work" rev-parse --short "$SHA5")"
+WT5="$TMP/work-$SHORT5"
+: > "$TMP_GH_LOG"; : > "$TMP_MAKE_LOG"
+export TMP_MAKE_FAIL="db-check"
+if bash "$RC" "$SHA5" > "$TMP/out6" 2> "$TMP/err6"; then fail "db-check failure must exit non-zero"; fi
+grep -qF -- "-C $WT5 setup" "$TMP_MAKE_LOG" || fail "db-check failure: make setup must have run"
+grep -qF -- "-C $WT5 db-check" "$TMP_MAKE_LOG" || fail "db-check failure: make db-check must have run"
+grep -qF -- "-C $WT5 dev" "$TMP_MAKE_LOG" && fail "db-check failure: make dev must not run"
+ok "db-check failure: stops before dev"
+export TMP_MAKE_FAIL=""
 
 echo "all release-candidate self-tests passed"
