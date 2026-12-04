@@ -91,15 +91,16 @@ gh pr edit <n> --remove-label in-progress
 
 A PR is **high-risk** when it changes any of:
 
-- Authentication and sessions: `apps/api/src/core/security/`, `apps/api/src/services/{auth,oauth,two_factor,api_keys}.py`, `apps/api/src/api/routes/{auth,oauth,api_keys}.py`, `apps/web/src/providers/{authProvider,refreshLock}.ts`, `apps/web/src/components/oauth-callback.ts`
+- Authentication and sessions: `apps/api/src/core/security/`, `apps/api/src/services/{auth,oauth,two_factor,api_keys}.py`, `apps/api/src/api/routes/{auth,oauth,api_keys}.py`, `apps/web/src/providers/{authProvider,refreshLock}.ts`, `apps/web/src/components/oauth-callback.ts`, or any other change to auth, sessions, tokens, passwords, or OAuth flows regardless of path
 - Authorization and tenancy: `apps/api/src/core/permissions.py`, `apps/api/src/api/deps.py`, `apps/api/src/api/crud.py`, `apps/api/src/api/routes/{roles,members,invitations,workspaces,admin}.py`, `apps/api/src/services/workspaces.py`, `apps/web/src/providers/accessControlProvider.ts`, or any query that filters by workspace
-- Secrets and encryption: `apps/api/src/secrets/`
+- Secrets and encryption: `apps/api/src/secrets/`, or any other credential storage, encryption, or secrets handling regardless of path
 - Schema and migrations: `apps/api/alembic/`, `apps/api/src/db/`, a column or table change in `apps/api/src/models/`
 - Outbound requests: `apps/api/src/services/{webhooks,webhook_dispatcher}.py`
 - Extension seams and public API: the loaders in `apps/api/src/main.py`, `apps/api/src/models/__init__.py`, `apps/web/src/App.tsx`, `AppLayout.tsx`; a removed or renamed route; a breaking change to a response schema in `apps/api/src/schemas/`
 - Pipeline: `.github/workflows/`, `scripts/{merge_queue.py,branch-guard.sh,promote.sh,release-notes.sh}`, `.agents/`, `CODEOWNERS`
-- Deployment: `infra/`, any `.env.example`, defaults in `apps/api/src/settings.py`
+- Deployment: `infra/`, `Dockerfile*`, `**/Dockerfile*`, `docker-compose*.y*ml`, `**/docker/**`, any `.env*` file or template, defaults in `apps/api/src/settings.py`, or any other production config, ports, or deployment change
 - A new runtime dependency (`package.json` dependencies, `pyproject.toml` dependencies)
+- Any file owned in `.github/CODEOWNERS`, when that file exists
 
 Everything not on the list is `risk:low`.
 
