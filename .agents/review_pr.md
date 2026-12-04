@@ -97,10 +97,10 @@ A PR is **high-risk** when it changes any of:
 - Schema and migrations: `apps/api/alembic/`, `apps/api/src/db/`, a column or table change in `apps/api/src/models/`
 - Outbound requests: `apps/api/src/services/{webhooks,webhook_dispatcher}.py`
 - Extension seams and public API: the loaders in `apps/api/src/main.py`, `apps/api/src/models/__init__.py`, `apps/web/src/App.tsx`, `AppLayout.tsx`; a removed or renamed route; a breaking change to a response schema in `apps/api/src/schemas/`
-- Pipeline: `.github/workflows/`, `scripts/{merge_queue.py,branch-guard.sh,promote.sh,release-notes.sh}`, `.agents/`, `CODEOWNERS`
+- Pipeline: `.github/workflows/`, `scripts/{merge_queue.py,branch-guard.sh,promote.sh,release-notes.sh}`, `.agents/`, `CODEOWNERS`, `.github/CODEOWNERS`, `docs/CODEOWNERS`
 - Deployment: `infra/`, `Dockerfile*`, `**/Dockerfile*`, `docker-compose*.y*ml`, `**/docker/**`, any `.env*` file or template, defaults in `apps/api/src/settings.py`, or any other production config, ports, or deployment change
 - A new runtime dependency (`package.json` dependencies, `pyproject.toml` dependencies)
-- Any file owned in `.github/CODEOWNERS`, when that file exists
+- Any file with an owner in `CODEOWNERS`, `.github/CODEOWNERS`, or `docs/CODEOWNERS`, when such a file exists at the PR head
 
 Everything not on the list is `risk:low`.
 
