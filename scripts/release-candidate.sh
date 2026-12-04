@@ -19,8 +19,10 @@
 #   5. `exec make dev` in the worktree so scripts/dev.py keeps its
 #      foreground no-orphan teardown (Ctrl-C stops api + web).
 #
-# API_PORT / WEB_PORT / USE_SQLITE pass through to the worktree dev run
-# via the environment. No push, merge, tag or cleanup logic lives here:
+# API_PORT / WEB_PORT / USE_SQLITE / EMBEDDED_DB_DIR pass through to the
+# worktree dev run via the environment (EMBEDDED_DB_DIR defaults to a
+# worktree-local dir so the candidate never touches the primary checkout's
+# embedded postgres). No push, merge, tag or cleanup logic lives here:
 # remove old candidates by hand with `git worktree remove <path>`.
 #
 # Test hooks (hermetic self-test only, never set by hand):
@@ -98,6 +100,8 @@ print_checklist() {
 }
 
 print_checklist
+
+export EMBEDDED_DB_DIR="${EMBEDDED_DB_DIR:-$WT/.embedded-db}"
 
 if [ "${RELEASE_CANDIDATE_NO_EXEC:-}" = "1" ]; then
   make -C "$WT" dev

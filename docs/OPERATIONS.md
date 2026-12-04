@@ -168,6 +168,9 @@ Sequence:
 4. Runs `make dev` in the worktree in the foreground, so `scripts/dev.py`
    keeps its no-orphan teardown (Ctrl-C stops the API and web).
 
-`API_PORT` / `WEB_PORT` and `USE_SQLITE=1` pass through to the worktree
-run. Remove old candidates by hand when done:
+`API_PORT` / `WEB_PORT`, `USE_SQLITE=1`, and `EMBEDDED_DB_DIR` pass through
+to the worktree run (`EMBEDDED_DB_DIR` defaults to a worktree-local
+`.embedded-db` dir, so the candidate migrates and seeds its own embedded
+postgres instead of the primary checkout's). Remove old candidates by hand
+when done:
 `git worktree remove <path>` (see `git worktree list`).
