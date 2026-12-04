@@ -75,6 +75,7 @@ After changing any model, generate the migration (`make db-new` assigns a
 14-digit UTC timestamp revision id per `docs/product/DECISIONS.md` D-04):
 
 ```bash
+cd apps/api && uv run alembic upgrade heads   # migrate to the current heads first: autogenerate diffs the live database
 make db-new m="acme orders"   # → 20261118104500_acme_orders.py
 ```
 

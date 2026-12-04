@@ -47,3 +47,18 @@ def test_db_new_project_labels_only_the_root():
 def test_env_wires_render_item_in_both_contexts():
     env_text = (MAKEFILE.parent / "apps/api/alembic/env.py").read_text()
     assert env_text.count("render_item=_render_project_item") == 2
+
+
+def test_template_path_renders_stringuuid_portably():
+    """Template autogenerate (`make db-new`) renders StringUUID as sa.Uuid() (#1779).
+
+    `db-new` generates with `--head template@head` through the same
+    `alembic/env.py` that wires `render_item` in both contexts (pinned
+    above), so the template path shares the portable rendering: no
+    `src.db.base.StringUUID` reference with no import in the output.
+    """
+    text = MAKEFILE.read_text()
+    section = text[text.index("db-new:") : text.index("db-new-project:")]
+    assert "--head template@head" in section
+    rendered = render_project_item("type", StringUUID(), None)
+    assert rendered == "sa.Uuid()"
