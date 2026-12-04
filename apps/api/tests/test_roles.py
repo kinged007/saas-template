@@ -291,14 +291,14 @@ def test_guarded_permissions_accepts_external_register_permission():
 
     route_path = ROUTES_DIR / "zz_tmp_external_orders.py"
     unknown_path = ROUTES_DIR / "zz_tmp_unknown_guard.py"
-    permission = "order:read"
+    permission = "zz-tmp-order:read"
     assert permission not in perms.PERMISSION_DEFINITIONS
     route_path.write_text(
         "from fastapi import APIRouter, Depends\n"
         "from src.api.deps import require_permission\n"
         "from src.core.permissions import register_permission\n"
-        'ORDER_READ = register_permission("order:read",'
-        ' resource="order", action="read")\n'
+        'ORDER_READ = register_permission("zz-tmp-order:read",'
+        ' resource="zz-tmp-order", action="read")\n'
         "router = APIRouter()\n"
         "@router.get('', dependencies=[Depends(require_permission(ORDER_READ))])\n"
         "async def list_orders() -> dict:\n"
