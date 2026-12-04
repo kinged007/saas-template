@@ -1,4 +1,9 @@
 # SproutKit Helm values
+# Override the chart fullname (all resource names). Set to the old
+# `<release>-saas-template` fullname on upgrade to keep the existing
+# Postgres PVC instead of provisioning an empty claim.
+fullnameOverride: ""
+nameOverride: ""
 replicaCount: 2
 
 image:
