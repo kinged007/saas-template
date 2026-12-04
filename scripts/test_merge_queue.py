@@ -244,6 +244,105 @@ class HeadChecksTest(unittest.TestCase):
         runs = [self._run("api-test", status="queued", conclusion=None)]
         self.assertEqual(mq.classify_checks("success", runs), "wait")
 
+    def test_rerun_green_at_same_sha_passes(self):
+        # AC-1: a failed run re-run green at the same SHA is green,
+        # whichever order the runs arrive in.
+        runs = [
+            {"name": "api-test", "status": "completed", "conclusion": "failure",
+             "started_at": "2026-12-01T10:00:00Z"},
+            {"name": "api-test", "status": "completed", "conclusion": "success",
+             "started_at": "2026-12-01T11:00:00Z"},
+        ]
+        self.assertEqual(mq.classify_checks(None, runs), "pass")
+        self.assertEqual(mq.classify_checks(None, list(reversed(runs))), "pass")
+
+    def test_older_green_newest_failed_fails(self):
+        # AC-2: the newest run decides; an older green run does not mask it.
+        runs = [
+            {"name": "api-test", "status": "completed", "conclusion": "success",
+             "started_at": "2026-12-01T10:00:00Z"},
+            {"name": "api-test", "status": "completed", "conclusion": "failure",
+             "started_at": "2026-12-01T11:00:00Z"},
+        ]
+        self.assertEqual(mq.classify_checks(None, runs), "fail")
+        self.assertEqual(mq.classify_checks(None, list(reversed(runs))), "fail")
+
+    def test_newest_pending_waits(self):
+        # AC-3: newest run pending (older green kept) waits.
+        now = datetime(2026, 12, 1, 11, 5, tzinfo=timezone.utc).timestamp()
+        runs = [
+            {"name": "api-test", "status": "completed", "conclusion": "success",
+             "started_at": "2026-12-01T10:00:00Z"},
+            {"name": "api-test", "status": "in_progress", "conclusion": None,
+             "started_at": "2026-12-01T11:00:00Z"},
+        ]
+        self.assertEqual(mq.classify_checks(None, runs, now=now), "wait")
+        self.assertEqual(mq.classify_checks(None, list(reversed(runs)), now=now), "wait")
+
+    def test_queued_rerun_without_started_at_waits(self):
+        # R1: a queued re-run has no started_at yet; it still wins the
+        # collapse over an older completed sibling so the gate waits.
+        for status in ("queued", "in_progress"):
+            with self.subTest(status=status):
+                runs = [
+                    {"name": "api-test", "status": "completed",
+                     "conclusion": "success",
+                     "started_at": "2026-12-01T10:00:00Z"},
+                    {"name": "api-test", "status": status, "conclusion": None},
+                ]
+                self.assertEqual(mq.classify_checks(None, runs), "wait")
+                self.assertEqual(
+                    mq.classify_checks(None, list(reversed(runs))), "wait")
+
+    def test_stale_newest_pending_fails(self):
+        # AC-3: the STALE_PENDING_S rule applies to the surviving newest run.
+        now = datetime(2026, 12, 1, 12, tzinfo=timezone.utc).timestamp()
+        runs = [
+            {"name": "api-test", "status": "completed", "conclusion": "success",
+             "started_at": "2026-12-01T09:00:00Z"},
+            {"name": "api-test", "status": "queued", "conclusion": None,
+             "started_at": "2026-12-01T09:30:00Z"},
+        ]
+        self.assertEqual(mq.classify_checks(None, runs, now=now), "fail")
+        self.assertEqual(mq.classify_checks(None, list(reversed(runs)), now=now), "fail")
+
+    def test_queue_run_ignored_when_newest(self):
+        # AC-4: the queue's own `merge` run is filtered per run before the
+        # collapse, even when it is the newest run of that name.
+        with mock.patch.dict(os.environ, {"GITHUB_RUN_ID": "111"}):
+            green = [
+                {"name": "merge", "status": "completed", "conclusion": "success",
+                 "started_at": "2026-12-01T10:00:00Z",
+                 "details_url": "https://github.com/o/r/actions/runs/999/job/2"},
+                {"name": "merge", "status": "in_progress", "conclusion": None,
+                 "started_at": "2026-12-01T11:00:00Z",
+                 "details_url": "https://github.com/o/r/actions/runs/111/job/7"},
+            ]
+            self.assertEqual(mq.classify_checks(None, green), "pass")
+            red = [
+                {"name": "merge", "status": "completed", "conclusion": "failure",
+                 "started_at": "2026-12-01T10:00:00Z",
+                 "details_url": "https://github.com/o/r/actions/runs/999/job/2"},
+                {"name": "merge", "status": "in_progress", "conclusion": None,
+                 "started_at": "2026-12-01T11:00:00Z",
+                 "details_url": "https://github.com/o/r/actions/runs/111/job/7"},
+            ]
+            self.assertEqual(mq.classify_checks(None, red), "fail")
+
+    def test_newest_tiebreak_on_details_url(self):
+        # AC-5: equal started_at collapses deterministically on details_url,
+        # independent of arrival order.
+        runs = [
+            {"name": "api-test", "status": "completed", "conclusion": "failure",
+             "started_at": "2026-12-01T11:00:00Z",
+             "details_url": "https://github.com/o/r/actions/runs/1/job/1"},
+            {"name": "api-test", "status": "completed", "conclusion": "success",
+             "started_at": "2026-12-01T11:00:00Z",
+             "details_url": "https://github.com/o/r/actions/runs/2/job/2"},
+        ]
+        self.assertEqual(mq.classify_checks(None, runs), "pass")
+        self.assertEqual(mq.classify_checks(None, list(reversed(runs))), "pass")
+
     def test_failing_status_fails(self):
         self.assertEqual(mq.classify_checks("failure", [self._run("api-test")]), "fail")
         self.assertEqual(mq.classify_checks("error", []), "fail")
