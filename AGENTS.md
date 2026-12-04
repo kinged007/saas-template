@@ -16,24 +16,41 @@
 
 **Required env vars:** DATABASE_URL
 
-Fleet labels: `docs/FLEET_LABELS.md` is the single source for every `agent:*` label — read it before adding, removing, or renaming one.
+## Process
 
-## Product direction — read before proposing or building anything
+Fleet labels: `docs/FLEET.md` is the single source for every `agent:*` label — read it before adding, removing, or renaming one.
 
-Before opening an issue or PR that adds or changes behaviour, read
-`docs/product/VISION.md` and apply `docs/product/ADMISSION.md`. Fill in the admission
-section of the PR template; a PR without a verdict line is not ready for review.
+Template admission rules: `docs/product/ADMISSION.md`. Optional fleet workflows: `docs/FLEET.md`.
 
-Until the first release (`docs/product/VISION.md` §7), build only update-path work, security
-fixes, and fixes that restore documented behaviour. Assess anything else and leave it
-deferred — do not implement it.
+Build only work that belongs to a started milestone (`docs/product/ADMISSION.md` Gate 0),
+security fixes, and fixes that restore documented behaviour. Assess anything else and leave
+it deferred — do not implement it.
 
-Never:
-- add hook, plugin or override layers over template files (`docs/product/DECISIONS.md` D-03);
-- rename, move or delete a file under `apps/` without listing it in the PR's release-note
-  line as `old/path → new/path` or `removed`;
-- create a migration without a 14-digit timestamp revision id (D-04; see Migrations below; the squashed 0001 baseline is the only exception);
-- add credits, branding or promotional text.
+## Enforced rules
+
+"Fleet" rows run only when the repository variable `FLEET_WORKFLOWS` is `true` (`docs/FLEET.md`, Opt in).
+
+| Rule | Check | Active |
+|---|---|---|
+| API lint and format (`ruff check`, `ruff format --check`) | `api-lint` | always |
+| API tests pass | `api-test` | always |
+| One template head and one project head; models match migrations; check-constraint names | `db-check` | always |
+| Web type check and build | `web-build` | always |
+| Web unit tests run and pass | `web-test` | always |
+| Web end-to-end tests pass | `web-e2e`, `e2e` | always |
+| Template-owned files changed (advisory in derived projects; script self-test in the template repository) | `template-paths` | always |
+| Tracked `.ts`, `.tsx`, `.py`, `.sh` and `.md` files end with a newline | `trailing-newline` | always |
+| A PR body has one `Area:` line with the value api, web, db or infra | `merge_queue.py` (gate 6) | fleet |
+| A commit on `dev` has one valid `Area:` line and a `Release-note:` line, or is a revert | `branch-guard` | fleet |
+| Branch model: `dev` takes single-parent commits, `staging` takes merges of `dev`, `main` takes merges of `staging` | `branch-guard` | fleet |
+| A PR into `main` comes from the same-repository `staging` branch | `source-guard` | fleet |
+| Fleet labels used in `.agents/` are documented in `docs/FLEET.md` | `label-contract` | fleet |
+| The `branch-guard`, `source-guard` and release-notes scripts pass their self-tests | `branch-guard-test`, `source-guard-test`, `release-notes` | fleet |
+| 14-digit migration ids, renames listed in the release note, `CONV-*` IDs, admission verdict | review only | n/a |
+
+## Architecture conventions
+
+`docs/architecture/CONVENTIONS.md` holds the normative rules (events, API, auth, data, web, config), each with an ID `CONV-<AREA>-NN` and a check. Build agents list the IDs a change touches in the plan; reviewers give a verdict per ID. A deviation needs an entry in `docs/product/DECISIONS.md`.
 
 ## Dev stack ports
 
@@ -70,20 +87,10 @@ Full workflow: `docs/MIGRATIONS.md`.
 
 ## Frontend
 
-**Skill:** `refine-dev` (itechmeat-llm-code-refine-dev) is installed for opencode (`~/.agents/skills/itechmeat-llm-code-refine-dev/SKILL.md`) and Claude Code (`.claude/skills/itechmeat-llm-code-refine-dev/SKILL.md`). Load it for Refine.dev API details, but the canonical rules below and existing repo patterns take precedence over the skill's generic guidance (e.g. it assumes Mantine; this repo uses shadcn/ui).
+**Skill:** `refine-dev` (itechmeat-llm-code-refine-dev) is installed for opencode (`~/.agents/skills/itechmeat-llm-code-refine-dev/SKILL.md`) and Claude Code (`.claude/skills/itechmeat-llm-code-refine-dev/SKILL.md`). Load it for Refine.dev API details, but the rules in `docs/architecture/CONVENTIONS.md` and existing repo patterns take precedence over the skill's generic guidance (e.g. it assumes Mantine; this repo uses shadcn/ui).
 
 **Stack (apps/web):** Refine **v5** (`@refinedev/core`, `@refinedev/react-router`) + custom `dataProvider` (wraps `@refinedev/simple-rest`) + `accessControlProvider` + sonner `notificationProvider`. shadcn/ui components in `src/components/ui/`; refine primitives (views, buttons, layout) in `src/components/refine-ui/`. Forms use `@refinedev/react-hook-form` + `react-hook-form` + `zod` + `@hookform/resolvers`.
 
-**Refine-canonical rules (apply to all new pages; migrate old ones):**
-- Register `create` on every resource in `src/App.tsx` (`{ name: "x", list: "/x", create: "/x/create" }`). **Create must be a page, never a dialog** on the list page.
-- List pages use `ListView` + `ListViewHeader`. The `canCreate` slot renders the built-in `CreateButton`, which **links** to the create route (it cannot open dialogs) and is ACL-aware via `useCreateButton` (default `hideIfUnauthorized: false` → shows disabled). Do not hand-roll `PageHeader` + dialog; do not modify shared refine-ui components to special-case one page.
-- Create pages use `CreateView` + `CreateViewHeader` (both in `src/components/refine-ui/views/create-view.tsx`) with `useForm` from `@refinedev/react-hook-form` (`refineCoreProps: { resource, action: "create" }`), `zodResolver`, and shadcn `Form` components (`FormField`/`FormItem`/`FormLabel`/`FormControl`/`FormMessage`). `onFinish` returns the created record and invalidates the list cache automatically.
-- Navigation: `useNavigation().list("resource")` / `useGo` — not raw react-router `navigate`.
-- Data fetching: `useList` / `useCustom` / `useCustomMutation`; custom URLs are relative to `/api/v1` (the dataProvider resolves them). Mutations use `useCreate`/`useUpdate`/`useDelete` on resources, not `useCustomMutation`, where possible.
-- Access control: `accessControlProvider` maps (resource, action) → backend permission string (see `PERMISSION_MAP`). Gate UI with `useCan` / `CreateButton` / `<CanAccess>`; the backend is always the final authority.
-- Notifications: set `successNotification` in `refineCoreProps`. Suppress refine's generic error toast (`errorNotification: false`) when showing the server `detail` yourself — the dataProvider already surfaces FastAPI `detail` as `error.message`.
-- Keep API/entity types in `src/types.ts` (high-impact file — change carefully).
+**Refine rules and known non-compliant pages:** `docs/architecture/CONVENTIONS.md`, area FE (`CONV-FE-*`), access control (`CONV-AUTH-05`) and Known deviations.
 
-**Not yet canonical (migrate to the patterns above when touched):** RolesPage, MembersPage, WorkspaceCreatePage, ReceivedInvitationsPage (use `PageHeader`/`useCreate`/dialogs instead of views + `useForm`).
-
-**Dev notes:** Vite's proxy rule is `"/api/"` (trailing slash) — a bare `"/api"` prefix would also swallow SPA routes like `/api-keys` and `/api-keys/create`, forwarding them to the backend as 404s on hard refresh. Frontend validation: `npm run build` (runs `tsc --noEmit` first) and `npm test` (`node --test`, stdlib only). Testable logic lives in a plain `.ts` module with no runtime imports — `node --test` cannot load `.tsx` or resolve the `@/` alias; share types with `import type`, which type stripping erases. CI runs both (`web-build`, `web-test` jobs) on Node 24. No web lint script.
+**Dev notes:** Vite's proxy rule is `"/api/"` (trailing slash) — a bare `"/api"` prefix would also swallow SPA routes like `/api-keys` and `/api-keys/create`, forwarding them to the backend as 404s on hard refresh. Frontend validation: `npm run build` (runs `tsc --noEmit` first) and `npm test` (`node --test`, stdlib only). Testable logic lives in a plain `.ts` module — `node --test` cannot load `.tsx` or resolve the `@/` alias, so its runtime imports are relative with the `.ts` extension (`../lib/role-cap.ts`); share types with `import type`, which type stripping erases and which may use `@/` (CONV-FE-07). CI runs both (`web-build`, `web-test` jobs) on Node 24. No web lint script.

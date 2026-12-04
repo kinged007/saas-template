@@ -5,14 +5,23 @@
 #   scripts/check-template-paths.sh [FROM_REF [TO_REF]]
 #
 # Defaults: FROM_REF is the tag in .template-version (the last synced template
-# tag), TO_REF is HEAD. In a derived project on a `template-sync/<tag>` branch
-# (docs/UPGRADING.md §2), the defaults compare the last sync against the merge.
+# tag), TO_REF is HEAD. The adopter records each merged tag in that file
+# (docs/UPGRADING.md §2) — it is project-owned (TEMPLATE_PATHS), so template
+# releases never move it. On a `template-sync/<tag>` branch the defaults
+# compare the last sync against the merge.
 #
 # What it does: `git diff --find-renames --name-status FROM_REF TO_REF`,
 # skipping the project-owned patterns in TEMPLATE_PATHS, then prints the
 # changed template-owned files and an explicit `old -> new` Renames section
 # (a silent rename breaks adopter imports with exit 0 — see
 # docs/product/UPDATE-PATH.md §3 — so renames are announced, never just listed).
+#
+# Subtree imports (docs/UPGRADING.md §5): when the template root is a
+# subdirectory of the project (`ROOT` is not the git top level), FROM and TO
+# must both be project commits (before/after the pull) — the diff runs from
+# the top level with the prefixed pathspec and prefixed excludes. A
+# template-side ref (tag/commit whose tree has nothing under the prefix)
+# fails loudly instead of printing a wrong report.
 #
 # Exit 0 when the report prints (even when it reports renames — this is review
 # input, not a gate). Exit non-zero only when the report cannot run: missing
@@ -54,12 +63,25 @@ if ! git -C "$ROOT" rev-parse --verify --quiet "$TO^{commit}" >/dev/null; then
 fi
 
 EXCLUDES=()
+TOP="$(git -C "$ROOT" rev-parse --show-toplevel)"
+PREFIX="$(git -C "$ROOT" rev-parse --show-prefix)"
 while IFS= read -r line || [ -n "$line" ]; do
   case "$line" in ''|\#*) continue;; esac
-  EXCLUDES+=(":(exclude)$line")
+  EXCLUDES+=(":(exclude)$PREFIX$line")
 done < "$MANIFEST"
 
-STATUS="$(git -C "$ROOT" -c core.quotepath=false diff --find-renames --name-status "$FROM" "$TO" -- . "${EXCLUDES[@]}")"
+SCOPE="."
+if [ -n "$PREFIX" ]; then
+  for ref in "$FROM" "$TO"; do
+    if [ -z "$(git -C "$TOP" ls-tree --name-only "$ref" -- "$PREFIX")" ]; then
+      echo "FAIL: ref '$ref' has no '$PREFIX' tree — the template lives under the '$PREFIX' prefix, so compare two project commits (before/after the pull), not a template tag: bash ${PREFIX}scripts/check-template-paths.sh <commit-before> HEAD (docs/UPGRADING.md §5)" >&2
+      exit 1
+    fi
+  done
+  SCOPE="$PREFIX"
+fi
+
+STATUS="$(git -C "$TOP" -c core.quotepath=false diff --find-renames --name-status "$FROM" "$TO" -- "$SCOPE" "${EXCLUDES[@]}")"
 
 if [ -z "$STATUS" ]; then
   echo "No template-owned files changed between $FROM and $TO."

@@ -4,8 +4,8 @@
 > ID. Changing one needs the maintainer
 > ([ADMISSION.md §5](ADMISSION.md#5-what-needs-the-maintainer)).
 >
-> **Status:** Proposed. D-01 to D-06 are already agreed; D-07 is accepted by merging the PR
-> that adds it. This file becomes their canonical record when merged. Open items are at the
+> **Status:** Proposed. D-01 to D-06 are already agreed; D-07 to D-09 are accepted by merging the PR
+> that adds each. This file becomes their canonical record when merged. Open items are at the
 > bottom and are **not** decided.
 
 ---
@@ -82,14 +82,13 @@ decision exists to remove. Fourteen digits narrows the window to one second. Wid
 
 ## D-05 — Updatable first, then features
 
-**Accepted:** 2026-11-18
+**Accepted:** 2026-11-18 · **Superseded by [D-08](#d-08--focus-is-set-by-milestones-vision-is-static)**
 
 **Decision:** Until the first release, work goes into making the template updatable. New
 feature development resumes after it.
 
-**Means:** VISION §7 and ADMISSION Gate 0. Until the first release: update-path work,
-security fixes and fixes restoring documented behaviour. New capabilities are assessed and
-deferred.
+**Means:** the phase was recorded in VISION §7 and ADMISSION Gate 0. That work is now the
+milestone `00 - Make it updatable` (D-08).
 
 ---
 
@@ -119,8 +118,42 @@ started by hand.
 
 **Means:** the maintainer reviews one promotion per cadence instead of every PR. ADMISSION §5
 reads "the maintainer merges every promotion into `main`". Release slices (VISION §4.3) are
-read from `git log`. The design, cadence, enforcement stages and build order are in
-[docs/architecture/CI-CD.md](../architecture/CI-CD.md).
+read from `git log`. The design and enforcement are in [docs/FLEET.md](../FLEET.md). The promotion
+workflow and its cadence are tracked in issue #1873.
+
+---
+
+## D-08 — Focus is set by milestones; VISION is static
+
+**Accepted:** pending — accepted when the maintainer merges the PR that adds it
+
+**Decision:** The current focus is the set of started milestones. Each milestone is a GitHub
+milestone and one issue in the project plan; the issue's status says whether the milestone is
+started (`todo`, `in_progress`) or not (`backlog`). The maintainer starts a milestone.
+`VISION.md` states the vision and does not record the current focus. The first milestone is
+`00 - Make it updatable`.
+
+**Means:** ADMISSION Gate 0 admits a change that belongs to a started milestone, a security
+fix, or a fix restoring documented behaviour. Work in a milestone that is not started is
+assessed and deferred (`backlog`), not built. This replaces D-05.
+
+---
+
+## D-09 — Localisation is plumbing, built first
+
+**Accepted:** pending — accepted when the maintainer merges the PR that adds it
+
+**Decision:** Localisation is plumbing (P4): almost every B2B SaaS needs it and none
+differentiates on it. The API and the web app both support more than one language. The
+milestone `00b - Localisation` is ordered after `00 - Make it updatable` and before
+`01 - Messaging & Notifications`, so string extraction lands before the first release and
+before milestones 01–05 add their user-facing text. The template ships English and a
+pseudo-locale; adopters add other languages.
+
+**Means:** ADMISSION Gate 1 lists localisation as plumbing. Once `00b - Localisation` is done,
+a change that adds user-facing text without using the message catalogs fails Gate 2 and is
+returned with that condition. Adding a language is a documented edit point. The
+dependencies the milestone needs are approved separately (ADMISSION §5).
 
 ---
 

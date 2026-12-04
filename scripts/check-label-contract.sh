@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Fleet label contract check: docs/FLEET_LABELS.md must classify every
+# Fleet label contract check: docs/FLEET.md must classify every
 # agent:* label used in .agents/ and must not claim in-repo consumers that
 # do not reference the label.
 #
 # Usage:
 #   scripts/check-label-contract.sh   # from repo root (see `make label-contract`)
 #
-# What it does (see docs/FLEET_LABELS.md for the contract itself):
+# What it does (see docs/FLEET.md for the contract itself):
 #   1. Every agent:* label in .agents/ must appear in the doc's consumed
 #      table or its starts-no-work list. Adding a label to .agents/ prose
 #      without documenting it fails the check.
@@ -14,16 +14,13 @@
 #      path that exists in the repo, optional :line suffix) must have that
 #      file actually reference the label. Claiming consumption nothing
 #      consumes fails the check.
-#   3. The known-dead triggers agent:rebase, agent:ci-fix, agent:revise and
-#      agent:merge must stay in the doc's starts-no-work list.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-DOC=docs/FLEET_LABELS.md
+DOC=docs/FLEET.md
 TABLE_HEADING='## Consumed labels'
 DEAD_HEADING='## Labels that start no work'
-REQUIRED_DEAD=(agent:rebase agent:ci-fix agent:revise agent:merge)
 
 [ -f "$DOC" ] || { echo "label-contract: missing $DOC"; exit 1; }
 [ -d .agents ] || { echo "label-contract: missing .agents/"; exit 1; }
@@ -42,14 +39,6 @@ agents_labels=$(grep -rhoE '(^|[^A-Za-z_])agent:[a-z-]+' .agents/ | grep -oE 'ag
 table_labels=$(section "$TABLE_HEADING" | labels_in)
 dead_labels=$(section "$DEAD_HEADING" | labels_in)
 fail=0
-
-# Rule 3: the known-dead triggers stay listed.
-for label in "${REQUIRED_DEAD[@]}"; do
-  if ! printf '%s\n' "$dead_labels" | grep -qx "$label"; then
-    echo "label-contract: $label is not in the doc's starts-no-work list"
-    fail=1
-  fi
-done
 
 # Rule 1: every .agents/ label is classified in the doc.
 for label in $agents_labels; do

@@ -16,6 +16,7 @@ if _API_ROOT not in sys.path:
 
 from src import models  # noqa: E402,F401  (register models with metadata)
 from src.db.base import Base  # noqa: E402
+from src.db.render import render_project_item as _render_project_item  # noqa: E402
 from src.settings import settings  # noqa: E402
 
 config = context.config
@@ -32,6 +33,7 @@ def run_migrations_offline() -> None:
         target_metadata=target_metadata,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
+        render_item=_render_project_item,
     )
     with context.begin_transaction():
         context.run_migrations()
@@ -49,6 +51,7 @@ def do_run_migrations(connection) -> None:
         # JSON/text defaults render as '[]'::json vs text('[]') noise.
         compare_type=False,
         compare_server_default=False,
+        render_item=_render_project_item,
     )
     with context.begin_transaction():
         context.run_migrations()
