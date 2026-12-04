@@ -13,9 +13,10 @@
 #      naming the path when it already exists, never deletes or reuses),
 #   3. runs `make setup` and `make db-check` inside the worktree
 #      (stops on failure, nothing is seeded or started),
-#   4. prints the latest staging->main promotion PR body verbatim
-#      (open PR first, else the most recently closed one; a warning
-#      stating why followed by a continued run when unfetchable),
+#   4. prints the latest staging->main promotion PR body
+#      (open PR first, else the most recently closed one; control
+#      characters stripped keeping newlines/tabs, otherwise verbatim; a
+#      warning stating why followed by a continued run when unfetchable),
 #   5. `exec make dev` in the worktree so scripts/dev.py keeps its
 #      foreground no-orphan teardown (Ctrl-C stops api + web).
 #
@@ -95,7 +96,7 @@ print_checklist() {
     return 0
   fi
   echo "=== Promotion checklist (PR #$num) ==="
-  printf '%s\n' "$body"
+  printf '%s\n' "$body" | LC_ALL=C tr -d '\000-\010\013\014\016-\037\177'
   echo "=== end promotion checklist ==="
 }
 

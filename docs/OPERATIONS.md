@@ -160,9 +160,10 @@ Sequence:
    reused.
 2. Runs `make setup` and `make db-check` inside the worktree. A failure
    stops here; nothing is seeded or started.
-3. Prints the latest staging-to-main promotion PR body verbatim before the
-   app starts (the open PR first, else the most recently closed one, via
-   `gh pr list --head staging --base main`). When the body cannot be
+3. Prints the latest staging-to-main promotion PR body before the app
+   starts (the open PR first, else the most recently closed one, via
+   `gh pr list --head staging --base main`; control characters stripped,
+   newlines and tabs kept, otherwise verbatim). When the body cannot be
    fetched (no `gh`, no auth, no network, or no promotion PR yet), a
    warning states why and the local run still starts.
 4. Runs `make dev` in the worktree in the foreground, so `scripts/dev.py`
