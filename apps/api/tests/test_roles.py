@@ -36,11 +36,18 @@ def _guarded_permissions() -> set[str]:
         names = pattern.findall(path.read_text())
         if not names:
             continue
+        module_name = f"src.api.routes.{path.stem}"
         try:
-            module = importlib.import_module(f"src.api.routes.{path.stem}")
-        except Exception:
-            # An unimportable route (e.g. a guard referencing an undefined
-            # name) still fails below with the actionable message.
+            module = importlib.import_module(module_name)
+        except ModuleNotFoundError as exc:
+            if exc.name != module_name:
+                raise
+            # Route deleted between glob and import; still fails below
+            # with the actionable message.
+            module = None
+        except NameError:
+            # A guard referencing an undefined name raises NameError at
+            # import; still fails below with the actionable message.
             module = None
         for name in names:
             value = getattr(module, name, None) if module is not None else None
