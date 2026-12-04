@@ -383,13 +383,13 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
         <SidebarHeader>
           <div className="flex items-center gap-2 px-2 py-1 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:gap-0 group-data-[collapsible=icon]:px-0">
             <img
-              src="/logo.svg"
-              alt="SaaS Template"
+              src="/sproutkit-logo.svg"
+              alt="SproutKit"
               className="mx-auto w-[70%] shrink-0 group-data-[collapsible=icon]:hidden"
             />
             <img
-              src="/favicon.svg"
-              alt="SaaS Template"
+              src="/sproutkit-icon.svg"
+              alt="SproutKit"
               className="hidden w-auto max-w-8 shrink-0 group-data-[collapsible=icon]:block"
             />
           </div>

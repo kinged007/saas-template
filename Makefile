@@ -22,7 +22,7 @@ WEB_NODE_MAJOR := 22
 WEB_NODE_MINOR := 18
 
 help:
-	@echo "SaaS Template targets (development runs from the terminal — no docker needed):"
+	@echo "SproutKit targets (development runs from the terminal — no docker needed):"
 	@echo "  make setup        one-time: install uv + Node.js if missing (fnm -> apt -> nvm)"
 	@echo "  make check-node   warn if Node is below the apps/web floor ($(WEB_NODE_MAJOR).$(WEB_NODE_MINOR))"
 	@echo "  make dev          install deps, migrate, seed, then run api (:$(API_PORT)) + web (:$(WEB_PORT))"
