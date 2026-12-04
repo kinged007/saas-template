@@ -274,8 +274,8 @@ PR is not reopened. The fix is a new PR for the same issue.
 
 | Actor | What it is | Decides | Never |
 |---|---|---|---|
-| Maintainer | the repository owner | `docs/product/DECISIONS.md` items; merges each promotion PR into `main`; tags releases | merges fleet PRs one by one |
-| Planning job | a scheduled run that reads open issues | what is dispatched (admission Gate 0); work-in-progress limits; reverts a change that fails integration review; reports | writes code; merges into `main` |
+| Maintainer | the repository owner | `docs/product/DECISIONS.md` items; merges only the promotion PR into `main`; tags releases | merges fleet PRs one by one |
+| Planning job | a scheduled run that reads open issues | what is dispatched (admission Gate 0); work-in-progress limits; reverts a change that fails integration review; reports | writes code; merges into `main`; approves milestone PRs (the Product loop approves those) |
 | Build agents | triggered by `agent:build` and `agent:spec` | how an admitted issue is implemented | merge anything; push to `dev`, `staging` or `main` |
 | Review agents | triggered by `agent:review` | whether a PR passes `docs/product/ADMISSION.md` Gates 0 to 4 and code review | merge anything |
 | Repair agents | triggered by `agent:ci-fix`, `agent:revise`, `agent:rebase` | the fix for one named problem on one PR | resolve another PR's conflicts |
@@ -285,7 +285,7 @@ PR is not reopened. The fix is a new PR for the same issue.
 The planning job's brief is operator configuration outside this repository. It dispatches an issue that passes Gate 0 with the trigger label and the
 dispatch assignee, and a comment with the gate verdict and acceptance criteria. A PR with no
 commit and no review for 48 hours gets `backlog` and a comment; it is not closed. With 20 or
-more open PRs against `dev`, the planning job dispatches nothing and reports the queue.
+more open PRs against `dev` that do not carry `backlog`, the planning job dispatches nothing and reports the queue.
 
 Build and review follow `.agents/work-on-issues.md` and `.agents/review_pr.md`. The review
 agent approves with a GitHub review event for the head SHA, records the verdict and the SHA in
@@ -351,7 +351,7 @@ afterwards, so the loop never acts twice.
 | Needs rebase | Merge the base into the PR branch (never rebase, never force push), resolve conflicts keeping both sides' intent, run the quality gate, push. | `agent:rebase` |
 | Red checks | Fix the cause, run the quality gate, push. | `agent:ci-fix` |
 | Changes requested | Apply the review findings, run the quality gate, push. | `agent:revise` |
-| Ready to merge | The PR carries `agent:done` from the approval step. Merge it into `dev` with `gh pr merge <n> --squash`, using the subject and body format in [Merge rules](#merge-rules), and close the issues it resolves. The owner merges high-risk PRs only. | `agent:merge` |
+| Ready to merge | The PR carries `agent:done` from the approval step. Merge it into `dev` with `gh pr merge <n> --squash`, using the subject and body format in [Merge rules](#merge-rules), and close the issues it resolves. The owner merges high-risk PRs only. For a PR in an active milestone, the Product loop is the approver and moves it to `agent:merge`; the maintainer merges only the promotion PR into `main`. | `agent:merge` |
 | Merge queue not running | Start it: `gh workflow run merge-queue.yml`. Preview the decisions with `python3 scripts/merge_queue.py --dry-run`. | none |
 | `dev` red and not reverted | `git revert <sha>` with the subject and body format in [Red `dev`](#red-dev), push the revert to `dev`, reopen the issue and add `agent:ci-fix`. | none |
 | Branch guard issue open | Read the diagnosis in the issue. Fix with a new commit that reverts the push. Never force push. Close the issue. | none |
