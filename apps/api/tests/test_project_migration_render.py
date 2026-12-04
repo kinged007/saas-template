@@ -62,4 +62,3 @@ def test_template_path_renders_stringuuid_portably():
     assert "--head template@head" in section
     rendered = render_project_item("type", StringUUID(), None)
     assert rendered == "sa.Uuid()"
-    assert "src.db.base" not in rendered
