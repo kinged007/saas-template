@@ -179,7 +179,7 @@ complete list.
 | NATS stream `SAAS_TEMPLATE`, server/queue `saas-template*` | `SPROUTKIT`, `sproutkit*` | Drain the old stream, then delete the legacy `SAAS_TEMPLATE` stream before starting the new API build (`_ensure_stream` calls `add_stream` for `SPROUTKIT`, which NATS rejects while the old stream still binds those subjects, so `start()` fails) |
 | Web lock key `saas-template:auth-refresh` | `sproutkit:auth-refresh` | No action: lock names are ephemeral |
 | TOTP issuer `SaaS Template API` | `SproutKit API` | No action: the issuer is display-only; existing enrollments keep working |
-| Helm chart `infra/helm/saas-template`, release/secret names | `infra/helm/sproutkit` | Point your release at the new chart path and names |
+| Helm chart `infra/helm/saas-template`, release/secret names | `infra/helm/sproutkit` | Point your release at the new chart path and names; to keep the existing Postgres PVC on the same release, set `fullnameOverride` to the old fullname (`<release>-saas-template`) so the `data-<fullname>-postgres-0` claim is reused — otherwise the renamed StatefulSet provisions a fresh empty claim and the old data stays orphaned on the previous PVC |
 | `github.com/kinged007/saas-template` (clone URL, template remote) | `github.com/kinged007/sproutkit` | `git remote set-url template <new-url>`; GitHub redirects the old slug |
 
 Keep using the old config path, data directory or database name and the app
