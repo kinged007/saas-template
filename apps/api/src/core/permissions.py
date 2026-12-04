@@ -113,6 +113,11 @@ def register_permission(permission: str, *, resource: str, action: str) -> str:
     Registration does not change system-role defaults either: owner/admin stay
     on TEMPLATE_PERMISSIONS, so extensions are opt-in through the catalog.
 
+    To grant the new permission by default, add it to permissions_for_role(...)
+    for the relevant system roles (e.g. editor/viewer): only owner holds it via
+    "*" until then, and every other role keeps its current set until an owner
+    assigns the permission through the catalog.
+
     The single catalog endpoint serves the result, so the roles UI picks the
     new permission up without a frontend change. Re-registering the same
     value is a no-op (idempotent at import); conflicting resource/action
