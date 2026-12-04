@@ -45,10 +45,6 @@ def _guarded_permissions() -> set[str]:
             # Route deleted between glob and import; still fails below
             # with the actionable message.
             module = None
-        except NameError:
-            # A guard referencing an undefined name raises NameError at
-            # import; still fails below with the actionable message.
-            module = None
         for name in names:
             value = getattr(module, name, None) if module is not None else None
             if value is None:
@@ -286,7 +282,7 @@ async def test_permission_registry_covers_route_guards():
 
 def test_guarded_permissions_accepts_external_register_permission():
     """Issue #1780: a guard using register_permission outside permissions.py passes,
-    and an unknown guard names the corrective step."""
+    and an unknown guard raises at import instead of falling back."""
     import sys
 
     route_path = ROUTES_DIR / "zz_tmp_external_orders.py"
@@ -324,7 +320,7 @@ def test_guarded_permissions_accepts_external_register_permission():
         "    return {}\n"
     )
     try:
-        with pytest.raises(AssertionError, match="register_permission"):
+        with pytest.raises(NameError, match="DOES_NOT_EXIST_XYZ"):
             _guarded_permissions()
     finally:
         unknown_path.unlink(missing_ok=True)
