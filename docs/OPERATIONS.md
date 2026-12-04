@@ -145,3 +145,29 @@ and an `apikey.revoked` audit entry with `reason: "expired"` and no actor.
 - Secrets at rest are Fernet-encrypted: keep `FERNET_KEYS` (and the
   `SECRET_ENCRYPT_VERSION` pointer) with the backup or restored rows cannot
   be decrypted.
+
+## Release candidate click-through
+
+`make release-candidate SHA=<sha>` runs a promotion candidate locally for
+click-through verification. `SHA` is required: an empty or unresolvable
+value exits non-zero with usage and creates nothing.
+
+Sequence:
+
+1. Validates `SHA` and creates a sibling worktree at exactly that commit
+   (`<checkout>-<short-sha>` next to the current checkout). Re-running the
+   same `SHA` refuses and names the existing path; nothing is deleted or
+   reused.
+2. Runs `make setup` and `make db-check` inside the worktree. A failure
+   stops here; nothing is seeded or started.
+3. Prints the latest staging-to-main promotion PR body verbatim before the
+   app starts (the open PR first, else the most recently closed one, via
+   `gh pr list --head staging --base main`). When the body cannot be
+   fetched (no `gh`, no auth, no network, or no promotion PR yet), a
+   warning states why and the local run still starts.
+4. Runs `make dev` in the worktree in the foreground, so `scripts/dev.py`
+   keeps its no-orphan teardown (Ctrl-C stops the API and web).
+
+`API_PORT` / `WEB_PORT` and `USE_SQLITE=1` pass through to the worktree
+run. Remove old candidates by hand when done:
+`git worktree remove <path>` (see `git worktree list`).
