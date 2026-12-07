@@ -1,5 +1,6 @@
 """Roles: registry completeness, filtered catalog, create validation, update endpoint."""
 
+import importlib
 import re
 from pathlib import Path
 
@@ -22,13 +23,46 @@ ROUTES_DIR = Path(__file__).resolve().parent.parent / "src" / "api" / "routes"
 
 
 def _guarded_permissions() -> set[str]:
-    """Every permission string referenced by route guards, resolved to its value."""
+    """Every permission string referenced by route guards, resolved to its value.
+
+    Guard names resolve from the route module's own namespace first, so a
+    permission declared with register_permission outside permissions.py is
+    accepted; the catalog module is the fallback. The value must be registered
+    in PERMISSION_DEFINITIONS.
+    """
     found: set[str] = set()
     pattern = re.compile(r"require_(?:key_)?permission\((\w+)\)")
     for path in ROUTES_DIR.glob("*.py"):
-        for name in pattern.findall(path.read_text()):
-            value = getattr(perms, name, None)
-            assert value is not None, f"{path.name}: unknown permission constant {name}"
+        names = pattern.findall(path.read_text())
+        if not names:
+            continue
+        module_name = f"src.api.routes.{path.stem}"
+        try:
+            module = importlib.import_module(module_name)
+        except ModuleNotFoundError as exc:
+            if exc.name != module_name:
+                raise
+            # Route deleted between glob and import; still fails below
+            # with the actionable message.
+            module = None
+        except NameError:
+            # A guard referencing an undefined name raises NameError at
+            # import; still fails below with the actionable message.
+            module = None
+        for name in names:
+            value = getattr(module, name, None) if module is not None else None
+            if value is None:
+                value = getattr(perms, name, None)
+            assert value is not None, (
+                f"{path.name}: unknown permission constant {name} — register it "
+                "with register_permission(...) at import time so it lands "
+                "in PERMISSION_DEFINITIONS"
+            )
+            assert value in perms.PERMISSION_DEFINITIONS, (
+                f"{path.name}: permission {name}={value!r} is not registered — "
+                "call register_permission(...) at import time so it lands "
+                "in PERMISSION_DEFINITIONS"
+            )
             found.add(value)
     # Constants used indirectly (e.g. jobs' _require_job_access switch).
     for name in ("JOB_READ", "JOB_UPDATE"):
@@ -139,6 +173,103 @@ async def _add_member_holding_role(
     return user, membership_id
 
 
+# ------------------------------------------- registry order of seeded defaults
+
+
+async def test_owner_and_admin_defaults_keep_registry_order():
+    """Issue #1569: owner/admin defaults are the registry in its declared order.
+
+    The set-iteration order this replaced was hash-randomized per process, so
+    the same seed code stored a different list on each boot. `editor`/`viewer`
+    are literal lists and already ordered this way.
+    """
+    owner = perms.permissions_for_role("owner")
+    admin = perms.permissions_for_role("admin")
+    # Hard-coded, not re-derived from the registry: a reorder of
+    # PERMISSION_DEFINITIONS must fail here rather than change what a system
+    # role holds without a test noticing.
+    assert owner == [
+        "workspace:read",
+        "workspace:update",
+        "workspace:delete",
+        "member:read",
+        "member:create",
+        "member:update",
+        "member:delete",
+        "profile:update",
+        "role:read",
+        "role:create",
+        "apikey:read",
+        "apikey:create",
+        "apikey:delete",
+        "message:read",
+        "message:create",
+        "message:update",
+        "jobs:read",
+        "jobs:update",
+        "webhook:read",
+        "webhook:create",
+        "webhook:update",
+        "webhook:delete",
+        "audit:read",
+        "*",
+    ]
+    assert admin == [p for p in owner if p not in {"workspace:delete", "*"}]
+    assert admin[-1] == "audit:read"
+
+
+async def test_seeded_system_rows_store_registry_ordered_permissions(app_client):
+    """Issue #1569: a freshly created workspace stores the registry order, and
+    that is the order `GET /roles` (and so `/auth/me`) reports. Comparing
+    `sorted(...)` here would hide a permutation."""
+    owner = await register_user(app_client, "seeded-order@example.com")
+    ws = await create_workspace(app_client, owner)
+    rows = {
+        r["name"]: r["permissions"] for r in await _roles(app_client, ws_headers(owner, ws["id"]))
+    }
+    assert rows["owner"] == [*perms.TEMPLATE_PERMISSIONS, "*"]
+    assert rows["admin"] == [p for p in perms.TEMPLATE_PERMISSIONS if p != perms.WORKSPACE_DELETE]
+
+
+async def test_sync_system_role_permissions_rewrites_shuffled_system_rows(app_client):
+    """Issue #1569: a system role seeded by an older build keeps its hash-random
+    order until it is rewritten, so the sync is order-sensitive. Idempotent: the
+    second call reports nothing to do."""
+    owner = await register_user(app_client, "shuffled-admin@example.com")
+    ws = await create_workspace(app_client, owner)
+    expected = [p for p in perms.TEMPLATE_PERMISSIONS if p != perms.WORKSPACE_DELETE]
+    shuffled = list(reversed(expected))
+    assert shuffled != expected
+
+    async with SessionFactory() as session:
+        admin = await session.scalar(
+            select(Role).where(
+                Role.workspace_id == ws["id"],
+                Role.name == "admin",
+                Role.system.is_(True),
+            )
+        )
+        assert admin is not None
+        admin.permissions = shuffled
+        await session.commit()
+
+    async with SessionFactory() as session:
+        assert await WorkspaceService(session).sync_system_role_permissions() == 1
+
+    async with SessionFactory() as session:
+        admin = await session.scalar(
+            select(Role).where(
+                Role.workspace_id == ws["id"],
+                Role.name == "admin",
+                Role.system.is_(True),
+            )
+        )
+        assert admin.permissions == expected
+
+    async with SessionFactory() as session:
+        assert await WorkspaceService(session).sync_system_role_permissions() == 0
+
+
 # ------------------------------------------------------- registry + catalog
 
 
@@ -146,8 +277,58 @@ async def test_permission_registry_covers_route_guards():
     guarded = _guarded_permissions()
     assert guarded, "no guarded permissions found — regex drift?"
     assert guarded <= set(perms.PERMISSION_DEFINITIONS), (
-        f"route guards missing from registry: {sorted(guarded - set(perms.PERMISSION_DEFINITIONS))}"
+        f"route guards missing from registry: "
+        f"{sorted(guarded - set(perms.PERMISSION_DEFINITIONS))} — register each "
+        "with register_permission(...) at import time so it lands "
+        "in PERMISSION_DEFINITIONS"
     )
+
+
+def test_guarded_permissions_accepts_external_register_permission():
+    """Issue #1780: a guard using register_permission outside permissions.py passes,
+    and an unknown guard names the corrective step."""
+    import sys
+
+    route_path = ROUTES_DIR / "zz_tmp_external_orders.py"
+    unknown_path = ROUTES_DIR / "zz_tmp_unknown_guard.py"
+    permission = "zz-tmp-order:read"
+    assert permission not in perms.PERMISSION_DEFINITIONS
+    route_path.write_text(
+        "from fastapi import APIRouter, Depends\n"
+        "from src.api.deps import require_permission\n"
+        "from src.core.permissions import register_permission\n"
+        'ORDER_READ = register_permission("zz-tmp-order:read",'
+        ' resource="zz-tmp-order", action="read")\n'
+        "router = APIRouter()\n"
+        "@router.get('', dependencies=[Depends(require_permission(ORDER_READ))])\n"
+        "async def list_orders() -> dict:\n"
+        "    return {}\n"
+    )
+    try:
+        assert permission in _guarded_permissions()
+    finally:
+        route_path.unlink(missing_ok=True)
+        sys.modules.pop("src.api.routes.zz_tmp_external_orders", None)
+        perms.PERMISSION_DEFINITIONS.pop(permission, None)
+        for catalog in (perms.ALL_PERMISSIONS, perms.ALL_PERMISSIONS_INCLUDING_KEY_ONLY):
+            if permission in catalog:
+                catalog.remove(permission)
+    assert permission not in perms.PERMISSION_DEFINITIONS
+
+    unknown_path.write_text(
+        "from fastapi import APIRouter, Depends\n"
+        "from src.api.deps import require_permission\n"
+        "router = APIRouter()\n"
+        "@router.get('', dependencies=[Depends(require_permission(DOES_NOT_EXIST_XYZ))])\n"
+        "async def broken() -> dict:\n"
+        "    return {}\n"
+    )
+    try:
+        with pytest.raises(AssertionError, match="register_permission"):
+            _guarded_permissions()
+    finally:
+        unknown_path.unlink(missing_ok=True)
+        sys.modules.pop("src.api.routes.zz_tmp_unknown_guard", None)
 
 
 async def test_permission_catalog_requires_auth(app_client):

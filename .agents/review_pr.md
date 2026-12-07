@@ -89,14 +89,22 @@ gh pr edit <n> --remove-label in-progress
 
 ## 3. Classify risk
 
-A PR is **high-risk** if it touches any of:
+A PR is **high-risk** when it changes any of:
 
-- files owned in `.github/CODEOWNERS` (high-impact files, migrations, infra)
-- auth, sessions, tokens, passwords, OAuth flows
-- credential storage, encryption, secrets handling
-- production config, ports, deployment (`infra/`, Docker, env templates)
+- Authentication and sessions: `apps/api/src/core/security/`, `apps/api/src/services/{auth,oauth,two_factor,api_keys}.py`, `apps/api/src/api/routes/{auth,oauth,api_keys}.py`, `apps/web/src/providers/{authProvider,refreshLock}.ts`, `apps/web/src/components/oauth-callback.ts`, or any other change to auth, sessions, tokens, passwords, or OAuth flows regardless of path
+- Authorization and tenancy: `apps/api/src/core/permissions.py`, `apps/api/src/api/deps.py`, `apps/api/src/api/crud.py`, `apps/api/src/api/routes/{roles,members,invitations,workspaces,admin}.py`, `apps/api/src/services/workspaces.py`, `apps/web/src/providers/accessControlProvider.ts`, or any query that filters by workspace
+- Secrets and encryption: `apps/api/src/secrets/`, or any other credential storage, encryption, or secrets handling regardless of path
+- Schema and migrations: `apps/api/alembic/`, `apps/api/src/db/`, a column or table change in `apps/api/src/models/`
+- Outbound requests: `apps/api/src/services/{webhooks,webhook_dispatcher}.py`
+- Extension seams and public API: the loaders in `apps/api/src/main.py`, `apps/api/src/models/__init__.py`, `apps/web/src/App.tsx`, `AppLayout.tsx`; a removed or renamed route; a breaking change to a response schema in `apps/api/src/schemas/`
+- Pipeline: `.github/workflows/`, `scripts/{merge_queue.py,branch-guard.sh,promote.sh,release-notes.sh}`, `.agents/`, `CODEOWNERS`, `.github/CODEOWNERS`, `docs/CODEOWNERS`
+- Deployment: `infra/`, `Dockerfile*`, `**/Dockerfile*`, `docker-compose*.y*ml`, `**/docker/**`, any `.env*` file or template, defaults in `apps/api/src/settings.py`, or any other production config, ports, or deployment change
+- A new runtime dependency (`package.json` dependencies, `pyproject.toml` dependencies)
+- Any file with an owner in `CODEOWNERS`, `.github/CODEOWNERS`, or `docs/CODEOWNERS`, when such a file exists at the PR head
 
-High-risk PRs follow the same review-and-fix path below, but the agent must NEVER merge them. After review/fixes, apply `needs-human` for the merge decision and `agent:done` to record that the review is finished, remove `in-progress`, and STOP. Only the owner merges high-risk work:
+Everything not on the list is `risk:low`.
+
+High-risk PRs follow the same review-and-fix path below, but the agent must NEVER merge them. After review/fixes, apply `needs-human` for the merge decision and `agent:done` to record that the review is finished, remove `in-progress`, and STOP. Only the owner merges high-risk work. For a PR in an active milestone, the Product loop is the approver and moves it to `agent:merge`; the maintainer merges only the promotion PR into `main`:
 
 ```bash
 gh pr edit <n> --add-label needs-human
@@ -111,7 +119,7 @@ If a review was submitted since the last code change (compare review `submittedA
 Otherwise review thoroughly against:
 
 - the repo's architecture docs plus related `docs/`; the project's context map / wiki if present, then the actual source files; check blast radius before touching widely-imported files.
-- Correctness, tests, error handling, security, migration safety. Classify every finding as **major** (blocks merge: bugs, data loss, security, broken tests, arch violations) or **minor/deferred** (nits, follow-ups, polish).
+- Correctness, tests, error handling, security, migration safety. Classify every finding as **major** (blocks merge: bugs, data loss, security, broken tests, arch violations = a failed `CONV-*` rule) or **minor/deferred** (nits, follow-ups, polish).
 
 The agent MUST NOT use `gh pr review --request-changes`. To request changes, it MUST post a normal PR comment; this comment is the handoff that the next agent reads before acting. Post the review with this structure — every section is required:
 
@@ -136,7 +144,7 @@ gh pr comment <n> --body "$(cat <<'EOF'
 ## Detailed Analysis
 
 ### Architecture & API Design
-[Findings from the design and interface pass]
+[Findings from the design and interface pass, then one line per relevant rule: `CONV-<AREA>-NN pass|fail|n.a. - <evidence>`]
 
 ### Implementation Quality
 [Findings from the implementation pass]
@@ -154,6 +162,8 @@ gh pr comment <n> --body "$(cat <<'EOF'
 EOF
 )"
 ```
+
+Architecture check: for every `CONV-*` rule in `docs/architecture/CONVENTIONS.md` that the diff can affect, give pass, fail or n.a. in "Architecture & API Design". Run the rule's **Check** yourself; do not rely on the plan's "Conventions touched" list, and read the diff for rules the plan omitted. A fail is a **major** finding (an arch violation) unless `docs/product/DECISIONS.md` has an entry that names the rule. A new deviation that is not in the Known deviations table is also a fail.
 
 Be thorough but focus on the most impactful issues. Every finding needs a `file:line` reference and a concrete suggested fix.
 
@@ -242,21 +252,22 @@ gh pr edit <n> --remove-label in-progress
 
 Then STOP and report why.
 
-## 7. Approval path: file minors, then merge and close
+## 7. Approval path: file minors, then mark ready-to-merge
 
-Only when a review (yours or adopted) approves with all majors complete, and only for non-high-risk PRs (step 3):
+Only when a review (yours or adopted) approves with all majors complete, and only for non-high-risk PRs (step 3). Never merge here — `merge-queue.yml` owns merging; approval only marks the PR ready and records the approved head SHA for audit (merge queue gate 5 reads the Reviews API; see `docs/FLEET.md`):
 
 1. Create one issue per deferred finding (title, repro/context, `enhancement` label). Reference the PR number in each body.
-2. Apply `agent:done` before merging, so a concurrent step-1 run cannot claim the PR mid-merge. This label also survives the merge and keeps the PR out of every later run.
-3. Merge and close:
+2. Apply `agent:done` before marking, so a concurrent step-1 run cannot claim the PR mid-step.
+3. Mark ready-to-merge and record the approved head SHA:
 
 ```bash
 gh pr edit <n> --add-label agent:done
-gh pr merge <n> --merge
+gh pr comment <n> --body "Approved head SHA: $(gh pr view <n> --json headRefOid -q .headRefOid)"
+gh pr edit <n> --add-label agent:merge
 gh pr edit <n> --remove-label in-progress
 ```
 
-Report the merge plus the created issue numbers.
+Report the created issue numbers and the recorded SHA (no merge; the merge queue merges when its gates pass).
 
 ## 8. Commit and push before finishing (MANDATORY)
 

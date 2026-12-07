@@ -26,11 +26,19 @@ from tests.bus_doubles import RecordingBus
 from tests.conftest import auth_headers, create_workspace, register_user, ws_headers
 
 
+def _is_shipped_model(mapper) -> bool:
+    # Test-only fixture tables (tests.fixtures.*) never ship and never migrate;
+    # the registry convention applies to shipped models only.
+    return not (mapper.class_.__module__ or "").startswith("tests.fixtures.")
+
+
 def test_cascade_registry_covers_all_workspace_models():
     direct = {
         m.class_.__tablename__
         for m in Base.registry.mappers
-        if hasattr(m.class_, "__tablename__") and "workspace_id" in m.class_.__table__.c
+        if hasattr(m.class_, "__tablename__")
+        and "workspace_id" in m.class_.__table__.c
+        and _is_shipped_model(m)
     }
     non_null = {
         m.class_.__tablename__
@@ -38,6 +46,7 @@ def test_cascade_registry_covers_all_workspace_models():
         if hasattr(m.class_, "__tablename__")
         and "workspace_id" in m.class_.__table__.c
         and m.class_.__table__.c["workspace_id"].nullable is False
+        and _is_shipped_model(m)
     }
     covered = {m.__tablename__ for m in WORKSPACE_CASCADE}
     exempt = {m.__tablename__ for m in EXEMPT_WORKSPACE_MODELS}
