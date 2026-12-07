@@ -1,5 +1,6 @@
 """Roles: registry completeness, filtered catalog, create validation, update endpoint."""
 
+import importlib
 import re
 from pathlib import Path
 
@@ -22,13 +23,46 @@ ROUTES_DIR = Path(__file__).resolve().parent.parent / "src" / "api" / "routes"
 
 
 def _guarded_permissions() -> set[str]:
-    """Every permission string referenced by route guards, resolved to its value."""
+    """Every permission string referenced by route guards, resolved to its value.
+
+    Guard names resolve from the route module's own namespace first, so a
+    permission declared with register_permission outside permissions.py is
+    accepted; the catalog module is the fallback. The value must be registered
+    in PERMISSION_DEFINITIONS.
+    """
     found: set[str] = set()
     pattern = re.compile(r"require_(?:key_)?permission\((\w+)\)")
     for path in ROUTES_DIR.glob("*.py"):
-        for name in pattern.findall(path.read_text()):
-            value = getattr(perms, name, None)
-            assert value is not None, f"{path.name}: unknown permission constant {name}"
+        names = pattern.findall(path.read_text())
+        if not names:
+            continue
+        module_name = f"src.api.routes.{path.stem}"
+        try:
+            module = importlib.import_module(module_name)
+        except ModuleNotFoundError as exc:
+            if exc.name != module_name:
+                raise
+            # Route deleted between glob and import; still fails below
+            # with the actionable message.
+            module = None
+        except NameError:
+            # A guard referencing an undefined name raises NameError at
+            # import; still fails below with the actionable message.
+            module = None
+        for name in names:
+            value = getattr(module, name, None) if module is not None else None
+            if value is None:
+                value = getattr(perms, name, None)
+            assert value is not None, (
+                f"{path.name}: unknown permission constant {name} — register it "
+                "with register_permission(...) at import time so it lands "
+                "in PERMISSION_DEFINITIONS"
+            )
+            assert value in perms.PERMISSION_DEFINITIONS, (
+                f"{path.name}: permission {name}={value!r} is not registered — "
+                "call register_permission(...) at import time so it lands "
+                "in PERMISSION_DEFINITIONS"
+            )
             found.add(value)
     # Constants used indirectly (e.g. jobs' _require_job_access switch).
     for name in ("JOB_READ", "JOB_UPDATE"):
@@ -243,8 +277,58 @@ async def test_permission_registry_covers_route_guards():
     guarded = _guarded_permissions()
     assert guarded, "no guarded permissions found — regex drift?"
     assert guarded <= set(perms.PERMISSION_DEFINITIONS), (
-        f"route guards missing from registry: {sorted(guarded - set(perms.PERMISSION_DEFINITIONS))}"
+        f"route guards missing from registry: "
+        f"{sorted(guarded - set(perms.PERMISSION_DEFINITIONS))} — register each "
+        "with register_permission(...) at import time so it lands "
+        "in PERMISSION_DEFINITIONS"
     )
+
+
+def test_guarded_permissions_accepts_external_register_permission():
+    """Issue #1780: a guard using register_permission outside permissions.py passes,
+    and an unknown guard names the corrective step."""
+    import sys
+
+    route_path = ROUTES_DIR / "zz_tmp_external_orders.py"
+    unknown_path = ROUTES_DIR / "zz_tmp_unknown_guard.py"
+    permission = "zz-tmp-order:read"
+    assert permission not in perms.PERMISSION_DEFINITIONS
+    route_path.write_text(
+        "from fastapi import APIRouter, Depends\n"
+        "from src.api.deps import require_permission\n"
+        "from src.core.permissions import register_permission\n"
+        'ORDER_READ = register_permission("zz-tmp-order:read",'
+        ' resource="zz-tmp-order", action="read")\n'
+        "router = APIRouter()\n"
+        "@router.get('', dependencies=[Depends(require_permission(ORDER_READ))])\n"
+        "async def list_orders() -> dict:\n"
+        "    return {}\n"
+    )
+    try:
+        assert permission in _guarded_permissions()
+    finally:
+        route_path.unlink(missing_ok=True)
+        sys.modules.pop("src.api.routes.zz_tmp_external_orders", None)
+        perms.PERMISSION_DEFINITIONS.pop(permission, None)
+        for catalog in (perms.ALL_PERMISSIONS, perms.ALL_PERMISSIONS_INCLUDING_KEY_ONLY):
+            if permission in catalog:
+                catalog.remove(permission)
+    assert permission not in perms.PERMISSION_DEFINITIONS
+
+    unknown_path.write_text(
+        "from fastapi import APIRouter, Depends\n"
+        "from src.api.deps import require_permission\n"
+        "router = APIRouter()\n"
+        "@router.get('', dependencies=[Depends(require_permission(DOES_NOT_EXIST_XYZ))])\n"
+        "async def broken() -> dict:\n"
+        "    return {}\n"
+    )
+    try:
+        with pytest.raises(AssertionError, match="register_permission"):
+            _guarded_permissions()
+    finally:
+        unknown_path.unlink(missing_ok=True)
+        sys.modules.pop("src.api.routes.zz_tmp_unknown_guard", None)
 
 
 async def test_permission_catalog_requires_auth(app_client):
