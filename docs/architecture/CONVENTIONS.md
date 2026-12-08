@@ -299,6 +299,18 @@ Known deviation.
   Why: `node --test` cannot load `.tsx` or resolve the `@/` alias (it is defined only in
   `tsconfig.json` and `vite.config.ts`); `types.ts` is imported by 12 files.
   Check: `cd apps/web && npm test` passes; read: a new API shape is added to `types.ts`, not declared in a page.
+- **CONV-FE-08** UI text is read with `const { t } = useTranslation()` and `t("<domain>.<feature>.<name>")`
+  from `react-i18next`. The English text is in `apps/web/src/i18n/locales/en/<domain>.json`;
+  the file name is the first key segment. Keys are lowercase `snake_case`, three or four
+  segments, named by feature, never by file or component. Values use `{{var}}` for
+  interpolation and i18next `_one`/`_other` suffixes for plurals, never string concatenation.
+  The pseudo-locale `en-XA` is generated from `en`. A language is added by adding its folder
+  under `locales/`. Pages written before the milestone `00b - Localisation` moves their text
+  are not yet compliant.
+  Why: D-09; a key with no `en` entry logs `[i18n] missing key` in development, which fails
+  the e2e test that renders it (`apps/web/e2e/fixtures.ts`).
+  Check: `cd apps/web && npm run test:e2e` passes; read: new UI text in a diff is a `t()` call
+  with an `en` catalog entry.
 
 ## CFG — configuration
 
