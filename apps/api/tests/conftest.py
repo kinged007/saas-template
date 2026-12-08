@@ -15,6 +15,11 @@ os.environ["ENVIRONMENT"] = "test"
 os.environ["CORS_ORIGINS"] = "http://localhost:5173"
 os.environ["SUPERADMIN_EMAIL"] = "root@example.com"
 
+from pydantic_settings.sources import DotEnvSettingsSource  # noqa: E402
+
+# Settings classes read `.env` files; the suite must not depend on the developer's.
+DotEnvSettingsSource._read_env_files = lambda self: {}  # type: ignore[method-assign]
+
 from pathlib import Path  # noqa: E402
 
 import pytest  # noqa: E402
