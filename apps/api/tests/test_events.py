@@ -193,3 +193,29 @@ async def test_workflow_registry_wiring(app_client):
     await registry.wire()
     await registry.start()
     await registry.stop()
+
+
+async def test_workflow_registry_covers_all_subjects(app_client):
+    from src.container import Container
+    from src.events.factory import WorkflowRegistry
+    from src.events.subjects import ALL, TRANSIENT_SUBJECTS
+    from src.workflows import build_workflows
+
+    container = Container()
+    registry = WorkflowRegistry(container.bus)
+    build_workflows(registry, container.bus, container.connection_manager)
+
+    registered = registry.subjects
+    fanout_by_subject = {subject: fanout for subject, (_, fanout) in registry._entries.items()}
+
+    for subject in ALL:
+        if subject in TRANSIENT_SUBJECTS:
+            continue
+        assert registered.count(subject) == 1, f"durable subject {subject!r} has no workflow"
+    for subject in TRANSIENT_SUBJECTS:
+        assert subject in ALL, f"transient subject {subject!r} is not in ALL"
+        assert fanout_by_subject.get(subject) is True, (
+            f"transient subject {subject!r} is not registered with fanout=True"
+        )
+    for subject in registered:
+        assert subject in ALL, f"registered subject {subject!r} is not in ALL"
