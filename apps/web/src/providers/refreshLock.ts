@@ -25,7 +25,8 @@
  * to running unguarded, exactly as before.
  */
 
-const REFRESH_LOCK = "sproutkit:auth-refresh";
+// `import.meta.env` is undefined under `node --test`.
+const REFRESH_LOCK = `${(import.meta.env?.VITE_APP_NAME ?? "app").toLowerCase()}:auth-refresh`;
 
 export function hasRefreshLock(): boolean {
   return typeof navigator !== "undefined" && typeof navigator.locks?.request === "function";
