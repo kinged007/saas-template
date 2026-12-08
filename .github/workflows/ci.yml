@@ -193,6 +193,15 @@ jobs:
       - name: db-check self-test (stubbed uv, no network)
         run: bash scripts/db-check.test.sh
 
+  release-candidate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.sha || github.sha }}
+      - name: release-candidate self-test (fixture repo, stubbed gh, no network)
+        run: bash scripts/release-candidate.test.sh
+
   trailing-newline:
     runs-on: ubuntu-latest
     steps:
