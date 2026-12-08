@@ -11,13 +11,13 @@ from src.events.subjects import EventBusDriver
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=(".env", os.path.expanduser("~/.config/saas-template/.env")),
+        env_file=(".env", os.path.expanduser("~/.config/sproutkit/.env")),
         env_file_encoding="utf-8",
         extra="ignore",
     )
 
     environment: str = "development"
-    app_name: str = "saas-template-api"
+    app_name: str = "sproutkit-api"
     debug: bool = False
 
     # Database. Empty → embedded PostgreSQL (pgserver; dev, no external deps).

@@ -1,6 +1,6 @@
 apiVersion: v2
-name: saas-template
-description: SaaS template — multi-tenant SaaS starter (auth, RBAC, jobs, events)
+name: sproutkit
+description: SproutKit — multi-tenant SaaS starter (auth, RBAC, jobs, events)
 type: application
 version: 0.1.0
 appVersion: "0.1.0"
@@ -10,4 +10,4 @@ keywords:
   - starter
   - template
 maintainers:
-  - name: SaaS template team
+  - name: SproutKit team

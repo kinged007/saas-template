@@ -1,8 +1,8 @@
-# SaaS Template — Architecture
+# SproutKit — Architecture
 
 ## 1. Purpose
 
-A production-oriented multi-tenant SaaS template: a FastAPI + SQLAlchemy
+SproutKit is a production-oriented multi-tenant starter: a FastAPI + SQLAlchemy
 backend and a Refine.dev (React) frontend, covering the cross-cutting concerns
 every SaaS product needs — auth, workspaces, RBAC, invitations, API keys,
 notifications, an event bus, scheduled jobs and a WebSocket realtime layer —
@@ -151,7 +151,7 @@ workflows/*.py         subscribers orchestrated by a small WorkflowRegistry
   dispatcher loop CAS-claims due rows and POSTs them HMAC-signed, with
   backoff retry. See `docs/WEBHOOKS.md`.
 - `NatsEventBus` uses JetStream:
-  - One workqueue stream (`SAAS_TEMPLATE`) with subjects `workspaces.>`,
+  - One workqueue stream (`SPROUTKIT`) with subjects `workspaces.>`,
     `apikeys.>`, `audit.>`; durable consumers are **shared by name across
     replicas** — the server load-balances delivery (queue-group semantics
     without explicit bindings, which workqueue streams reject).
@@ -247,7 +247,7 @@ that pass neither `default_sort` nor a client sort still emit no `ORDER BY`.
 
 - **Dev**: docker-compose → postgres + nats; run `make api` / `make web` from terminal
 - **Container**: `infra/docker/` (multi-stage Dockerfiles)
-- **Kubernetes**: `infra/helm/saas-template` (api, web, postgres optional, nats optional, ingress, secrets)
+- **Kubernetes**: `infra/helm/sproutkit` (api, web, postgres optional, nats optional, ingress, secrets)
 - **Cloud**: `infra/terraform/` example — AWS EKS + RDS + NATS on EKS via Helm
   (same chart used for GCP GKE / Azure AKS)
 - All services 12-factor: config via env, structured logs, `/healthz` + `/readyz`
