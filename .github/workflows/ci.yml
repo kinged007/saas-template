@@ -62,7 +62,7 @@ jobs:
   template-paths:
     runs-on: ubuntu-latest
     # Advisory only in derived projects; the template repo's self-test must fail the workflow.
-    continue-on-error: ${{ github.repository != 'kinged007/saas-template' }}
+    continue-on-error: ${{ github.repository != 'kinged007/sproutkit' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -74,12 +74,12 @@ jobs:
           set -eo pipefail
           origin="$(git remote get-url origin 2>/dev/null || true)"
           case "$origin" in
-            *kinged007/saas-template*)
+            *kinged007/sproutkit*)
               echo "template repo itself: running check-template-paths self-test"
               bash scripts/check-template-paths.test.sh
               ;;
             *)
-              git remote add template https://github.com/kinged007/saas-template.git 2>/dev/null || true
+              git remote add template https://github.com/kinged007/sproutkit.git 2>/dev/null || true
               git fetch template --tags --quiet || echo "warning: could not fetch template tags"
               bash scripts/check-template-paths.sh
               ;;

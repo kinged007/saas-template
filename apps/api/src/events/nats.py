@@ -23,7 +23,7 @@ from src.events.subjects import TRANSIENT_SUBJECTS, Subjects
 
 logger = logging.getLogger(__name__)
 
-STREAM_NAME = "SAAS_TEMPLATE"
+STREAM_NAME = "SPROUTKIT"
 STREAM_SUBJECTS = [
     f"{Subjects.WORKSPACES}.>",
     f"{Subjects.APIKEYS}.>",
@@ -38,7 +38,7 @@ ACK_WAIT_SECONDS = 30.0
 class NatsEventBus(EventBus):
     """Production event bus backed by NATS JetStream.
 
-    - One stream (SAAS_TEMPLATE, workqueue retention) with subjects for each
+    - One stream (SPROUTKIT, workqueue retention) with subjects for each
       durable namespace (workspaces.>, apikeys.>, audit.>, jobs.>,
       conversations.>).
     - Each durable subscription is a durable consumer: events survive
@@ -58,7 +58,7 @@ class NatsEventBus(EventBus):
 
     name = "nats"
 
-    def __init__(self, url: str, *, queue_group: str = "saas-template-workers") -> None:
+    def __init__(self, url: str, *, queue_group: str = "sproutkit-workers") -> None:
         self._url = url
         self._queue_group = queue_group
         self._nc: nats.NATS | None = None

@@ -25,7 +25,7 @@
  * to running unguarded, exactly as before.
  */
 
-const REFRESH_LOCK = "saas-template:auth-refresh";
+const REFRESH_LOCK = "sproutkit:auth-refresh";
 
 export function hasRefreshLock(): boolean {
   return typeof navigator !== "undefined" && typeof navigator.locks?.request === "function";

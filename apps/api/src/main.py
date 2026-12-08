@@ -111,9 +111,9 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="SaaS Template API",
+    title="SproutKit API",
     version="0.1.0",
-    description="General-purpose SaaS template",
+    description="General-purpose SproutKit",
     lifespan=lifespan,
 )
 
@@ -159,7 +159,7 @@ register_malformed_id_handler(app)
 @app.get("/")
 async def root() -> dict:
     return {
-        "service": "saas-template-api",
+        "service": "sproutkit-api",
         "api_version": API_VERSION,
         "docs": "/docs",
         "health": "/healthz",
