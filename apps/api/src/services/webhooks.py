@@ -26,6 +26,7 @@ import httpx
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.api.errors import CodedError
 from src.core.dates import ensure_utc, iso_or_none, now_utc
 from src.events.bus import EventBus
 from src.events.webhook_events import webhook_event_for_subject, webhook_event_names
@@ -115,8 +116,8 @@ def validate_events(events: list[str]) -> list[str]:
     return sorted(set(events))
 
 
-class WebhookError(Exception):
-    pass
+class WebhookError(CodedError):
+    code = "webhook_error"
 
 
 def subscription_to_dict(s: WebhookSubscription) -> dict:

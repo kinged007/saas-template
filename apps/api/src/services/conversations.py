@@ -6,6 +6,7 @@ from typing import Literal
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.api.errors import CodedError
 from src.core.dates import iso_or_none, now_utc
 from src.events.bus import EventBus
 from src.events.publisher import publish_audit, publish_event
@@ -26,16 +27,16 @@ logger = logging.getLogger(__name__)
 MAX_PARTICIPANTS = 20
 
 
-class ConversationError(Exception):
-    pass
+class ConversationError(CodedError):
+    code = "conversation_error"
 
 
 class ConversationForbidden(ConversationError):
-    pass
+    code = "conversation_forbidden"
 
 
 class ConversationNotFound(ConversationError):
-    pass
+    code = "conversation_not_found"
 
 
 def _truncate(text: str | None, max_len: int) -> str | None:

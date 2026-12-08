@@ -22,6 +22,7 @@ from fastapi import Request
 from sqlalchemy import Select
 from sqlalchemy.sql import ColumnElement
 
+from src.api.errors import CodedError
 from src.services.profile_helpers import escape_like
 
 _COMPARATORS = {
@@ -80,8 +81,8 @@ class QuerySpec:
             raise InvalidQuery(f"{by} and {order} must have the same number of entries")
 
 
-class InvalidQuery(Exception):
-    pass
+class InvalidQuery(CodedError):
+    code = "invalid_query"
 
 
 def parse_query(request: Request, *, max_limit: int = 100) -> QuerySpec:

@@ -9,6 +9,7 @@ from sqlalchemy import Select, case, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import set_committed_value
 
+from src.api.errors import CodedError
 from src.core.dates import ensure_utc, iso_or_none, now_utc
 from src.core.permissions import ALL_PERMISSIONS_INCLUDING_KEY_ONLY, KEY_ONLY_PERMISSIONS
 from src.events.bus import EventBus
@@ -25,16 +26,18 @@ from src.models.workspace import User
 from src.services.workspaces import WorkspaceService
 
 
-class ApiKeyError(Exception):
-    pass
+class ApiKeyError(CodedError):
+    code = "api_key_error"
 
 
 class ApiKeyForbidden(ApiKeyError):
     """The caller lacks the permissions they tried to grant to a key."""
 
+    code = "api_key_forbidden"
+
 
 class ApiKeyNotFound(ApiKeyError):
-    pass
+    code = "api_key_not_found"
 
 
 def _quota(usage_quota: int | None) -> int | None:

@@ -8,6 +8,7 @@ from typing import Literal
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.api.errors import CodedError
 from src.core.dates import ensure_utc, iso_or_none, now_utc
 from src.core.security.password import PasswordHasher
 from src.core.security.tokens import OpaqueToken, create_access_token
@@ -28,12 +29,14 @@ RevokeSessionsAction = Literal["user.sessions_revoked", "user.refresh_token_reus
 logger = logging.getLogger(__name__)
 
 
-class AuthError(Exception):
-    pass
+class AuthError(CodedError):
+    code = "auth_error"
 
 
 class CurrentSessionError(AuthError):
     """The caller asked to revoke the session it is authenticated with."""
+
+    code = "current_session"
 
 
 @dataclass

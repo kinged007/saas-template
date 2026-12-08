@@ -7,6 +7,7 @@ from datetime import timedelta
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.api.errors import CodedError
 from src.core.dates import now_utc
 from src.core.security.crypto import SecretCipher
 from src.core.security.totp import (
@@ -35,8 +36,8 @@ _pending_setups: dict[str, tuple[str, str, object]] = {}  # token -> (user_id, b
 _challenges: dict[str, tuple[str, object]] = {}  # token -> (user_id, expires)
 
 
-class TwoFactorError(Exception):
-    pass
+class TwoFactorError(CodedError):
+    code = "two_factor_error"
 
 
 def _prune(store: dict, now) -> None:

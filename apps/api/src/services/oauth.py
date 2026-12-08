@@ -24,6 +24,7 @@ from urllib.parse import urlsplit
 import httpx
 import jwt
 
+from src.api.errors import CodedError
 from src.core.cache import SingleFlight, TtlCache
 from src.settings import settings
 
@@ -63,8 +64,8 @@ def _clean_email(value: Any) -> str:
 _inflight = SingleFlight()
 
 
-class OAuthError(Exception):
-    pass
+class OAuthError(CodedError):
+    code = "oauth_error"
 
 
 @dataclass

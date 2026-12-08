@@ -44,7 +44,6 @@ write field when a write route starts binding an unvalidated id.
 from __future__ import annotations
 
 import logging
-
 from collections.abc import Mapping
 from http import HTTPStatus
 

@@ -24,6 +24,7 @@ from typing import Any
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.api.errors import CodedError
 from src.core.dates import ensure_utc, iso_or_none, now_utc
 from src.core.security.crypto import SecretCipher
 from src.events.bus import EventBus
@@ -53,8 +54,8 @@ logger = logging.getLogger(__name__)
 MAX_ERROR_LENGTH = 8000
 
 
-class JobError(Exception):
-    pass
+class JobError(CodedError):
+    code = "job_error"
 
 
 # ------------------------------------------------------------------ serializers

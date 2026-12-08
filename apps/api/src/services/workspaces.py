@@ -9,6 +9,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.api.errors import CodedError
 from src.core.dates import ensure_utc, now_utc
 from src.core.permissions import (
     ALL_PERMISSIONS,
@@ -33,20 +34,20 @@ from src.services.serializers import ONBOARDING_ENABLED_FLAG
 logger = logging.getLogger(__name__)
 
 
-class WorkspaceError(Exception):
-    pass
+class WorkspaceError(CodedError):
+    code = "workspace_error"
 
 
 class WorkspaceForbidden(WorkspaceError):
-    pass
+    code = "workspace_forbidden"
 
 
 class WorkspaceConflict(WorkspaceError):
-    pass
+    code = "workspace_conflict"
 
 
 class WorkspaceNotFound(WorkspaceError):
-    pass
+    code = "workspace_not_found"
 
 
 # Which member statuses may take over a workspace, decided per status rather

@@ -26,6 +26,7 @@ from typing import Any
 
 from croniter import croniter
 
+from src.api.errors import CodedError
 from src.events.bus import EventBus
 from src.models.jobs import MissedJobPolicy
 
@@ -37,8 +38,10 @@ PARAM_TYPES = ("int", "float", "string", "password", "date")
 PASSWORD_MASK = "\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022"
 
 
-class ValidationError(Exception):
+class ValidationError(CodedError):
     """Invalid cron expression or job parameters."""
+
+    code = "job_validation_error"
 
 
 class JobParamType(StrEnum):
