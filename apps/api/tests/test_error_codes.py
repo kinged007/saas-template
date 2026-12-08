@@ -77,9 +77,7 @@ async def test_unknown_route_and_method_have_codes(app_client):
 async def test_malformed_id_404_has_code(app_client):
     tokens = await register_user(app_client, "codes1@example.com")
     ws = await create_workspace(app_client, tokens)
-    resp = await app_client.get(
-        "/api/v1/webhooks/not-a-uuid", headers=ws_headers(tokens, ws["id"])
-    )
+    resp = await app_client.get("/api/v1/webhooks/not-a-uuid", headers=ws_headers(tokens, ws["id"]))
     assert resp.status_code in (404, 422)
     assert resp.json()["code"] in ("not_found", "validation_error")
 
@@ -159,7 +157,7 @@ def test_every_code_is_documented():
 
     doc = (pathlib.Path(__file__).resolve().parents[3] / "docs" / "API_ERRORS.md").read_text()
     documented = set(re.findall(r"^\| `([a-z0-9_]+)` \|", doc, re.M))
-    used = set(STATUS_CODES.values()) | {"2fa_required", "internal_error"}
+    used = set(STATUS_CODES.values()) | {"2fa_required"}
     for _, path in _template_sources():
         for node in ast.walk(ast.parse(path.read_text())):
             if isinstance(node, ast.keyword) and node.arg == "code":

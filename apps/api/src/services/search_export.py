@@ -17,6 +17,7 @@ from datetime import UTC, datetime
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.api.errors import ApiError
 from src.core.dates import iso_or_none
 from src.core.permissions import JOB_READ
 from src.events.bus import EventBus
@@ -365,9 +366,7 @@ class SearchExportService:
         """
         workspace = await self._session.get(Workspace, workspace_id)
         if workspace is None:
-            from fastapi import HTTPException
-
-            raise HTTPException(status_code=404, detail="workspace not found")
+            raise ApiError(404, "workspace not found", code="workspace_not_found")
         await _ensure_membership(self._session, workspace_id, user_id)
 
         member_rows = (

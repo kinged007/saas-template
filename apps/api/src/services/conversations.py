@@ -135,7 +135,10 @@ class ConversationService:
             )
         )
         if set(user_ids) - {row[0] for row in result.all()}:
-            raise ConversationError("one or more participants are not members of this workspace")
+            raise ConversationError(
+                "one or more participants are not members of this workspace",
+                code="conversation_participant_not_member",
+            )
 
     async def _add_user_participants(self, conv: Conversation, user_ids: list[str]) -> list[str]:
         """Join users to the conversation, skipping the ones already on it.
@@ -389,11 +392,18 @@ class ConversationService:
         # Basic validation
         body = initial_message.strip()
         if not body:
-            raise ConversationError("initial message is required")
+            raise ConversationError(
+                "initial message is required", code="conversation_initial_message_required"
+            )
         if len(body) > 5000:
-            raise ConversationError("initial message must be at most 5000 characters")
+            raise ConversationError(
+                "initial message must be at most 5000 characters",
+                code="conversation_initial_message_too_long",
+            )
         if title is not None and len(title.strip()) > 300:
-            raise ConversationError("title must be at most 300 characters")
+            raise ConversationError(
+                "title must be at most 300 characters", code="conversation_title_too_long"
+            )
         # Deduplicate participant_user_ids, remove creator if present (will re-add)
         others = []
         seen = set()
@@ -408,9 +418,15 @@ class ConversationService:
 
         # Need at least 1 other (so total >=2)
         if len(others) < 1:
-            raise ConversationError("at least one other participant is required")
+            raise ConversationError(
+                "at least one other participant is required",
+                code="conversation_participants_required",
+            )
         if len(others) + 1 > MAX_PARTICIPANTS:
-            raise ConversationError(f"too many participants (max {MAX_PARTICIPANTS})")
+            raise ConversationError(
+                f"too many participants (max {MAX_PARTICIPANTS})",
+                code="conversation_too_many_participants",
+            )
         # Workspace membership check for creator
         await self._ensure_membership(workspace_id, creator.id)
         # Validate each other participant is active member
@@ -694,14 +710,18 @@ class ConversationService:
     ) -> dict:
         clean = title.strip() if title else ""
         if not clean or len(clean) > 300:
-            raise ConversationError("title must be between 1 and 300 characters")
+            raise ConversationError(
+                "title must be between 1 and 300 characters", code="conversation_title_invalid"
+            )
         conv = await self._get_conversation(conversation_id)
         if conv is None or conv.workspace_id != workspace_id:
             raise ConversationNotFound("conversation not found")
         # Permission check: if actor is user, must be participant and member
         if actor_type == "user":
             if not actor_user_id:
-                raise ConversationError("actor_user_id required for user rename")
+                raise ConversationError(
+                    "actor_user_id required for user rename", code="conversation_actor_required"
+                )
             await self._ensure_membership(workspace_id, actor_user_id)
             part = await self._get_participant(conversation_id, actor_user_id)
             if part is None:
@@ -794,9 +814,15 @@ class ConversationService:
 
         wanted = list(dict.fromkeys(uid.strip() for uid in participant_user_ids if uid.strip()))
         if actor_user_id not in wanted:
-            raise ConversationError("you cannot remove yourself from a conversation")
+            raise ConversationError(
+                "you cannot remove yourself from a conversation",
+                code="conversation_cannot_remove_self",
+            )
         if len(wanted) > MAX_PARTICIPANTS:
-            raise ConversationError(f"too many participants (max {MAX_PARTICIPANTS})")
+            raise ConversationError(
+                f"too many participants (max {MAX_PARTICIPANTS})",
+                code="conversation_too_many_participants",
+            )
         await self._require_active_members(workspace_id, wanted)
 
         for p, _user, _profile in await self._participants_with_users(conversation_id):
@@ -831,7 +857,9 @@ class ConversationService:
             # Validate message exists in conversation
             msg = await self._session.get(Message, last_read_message_id)
             if msg is None or msg.conversation_id != conversation_id:
-                raise ConversationError("message not found in this conversation")
+                raise ConversationError(
+                    "message not found in this conversation", code="message_not_found"
+                )
             part.last_read_message_id = last_read_message_id
         else:
             # Default to latest message id
@@ -951,7 +979,7 @@ class ConversationService:
             raise ConversationForbidden("you are not a participant of this conversation")
         # Validate sort
         if sort_by not in ("created_at",):
-            raise ConversationError("invalid sort field")
+            raise ConversationError("invalid sort field", code="conversation_invalid_sort")
         stmt = select(Message).where(Message.conversation_id == conversation_id)
         count_res = await self._session.execute(select(func.count()).select_from(stmt.subquery()))
         total = int(count_res.scalar_one())
@@ -994,9 +1022,11 @@ class ConversationService:
     ) -> dict:
         clean = body.strip()
         if not clean:
-            raise ConversationError("message body is required")
+            raise ConversationError("message body is required", code="message_body_required")
         if len(clean) > 5000:
-            raise ConversationError("message must be at most 5000 characters")
+            raise ConversationError(
+                "message must be at most 5000 characters", code="message_too_long"
+            )
         await self._ensure_membership(workspace_id, sender.id)
         conv = await self._get_conversation(conversation_id)
         if conv is None or conv.workspace_id != workspace_id:

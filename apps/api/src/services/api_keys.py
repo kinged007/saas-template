@@ -53,11 +53,11 @@ def _quota(usage_quota: int | None) -> int | None:
     try:
         quota = operator.index(usage_quota)
     except TypeError:
-        raise ApiKeyError(QUOTA_TYPE_MESSAGE) from None
+        raise ApiKeyError(QUOTA_TYPE_MESSAGE, code="api_key_quota_invalid") from None
     if quota < 1:
-        raise ApiKeyError(QUOTA_MIN_MESSAGE)
+        raise ApiKeyError(QUOTA_MIN_MESSAGE, code="api_key_quota_invalid")
     if quota > MAX_QUOTA:
-        raise ApiKeyError(QUOTA_MAX_MESSAGE)
+        raise ApiKeyError(QUOTA_MAX_MESSAGE, code="api_key_quota_invalid")
     return quota
 
 
@@ -121,16 +121,18 @@ class ApiKeyService:
         """
         name = name.strip()
         if not name:
-            raise ApiKeyError("api key name cannot be blank")
+            raise ApiKeyError("api key name cannot be blank", code="api_key_name_blank")
         membership = await WorkspaceService(self._session).get_membership(workspace_id, actor.id)
         if membership is None:
-            raise ApiKeyForbidden("you are not a member of this workspace")
+            raise ApiKeyForbidden("you are not a member of this workspace", code="not_a_member")
         _, role = membership
 
         requested = set(permissions)
         unknown = sorted(requested - set(ALL_PERMISSIONS_INCLUDING_KEY_ONLY) - {"*"})
         if unknown:
-            raise ApiKeyError(f"unknown permissions: {', '.join(unknown)}")
+            raise ApiKeyError(
+                f"unknown permissions: {', '.join(unknown)}", code="api_key_permission_unknown"
+            )
         # Notification scopes are key-only: any member may hold them on a key
         # (notifications are personal); the role cap applies to the rest.
         capped = requested - set(KEY_ONLY_PERMISSIONS)
@@ -139,11 +141,14 @@ class ApiKeyService:
             allowed &= set(minting_key.permissions)
         if "*" not in allowed and not capped <= allowed:
             denied = sorted(capped - allowed)
-            raise ApiKeyForbidden(f"cannot grant permissions you do not have: {', '.join(denied)}")
+            raise ApiKeyForbidden(
+                f"cannot grant permissions you do not have: {', '.join(denied)}",
+                code="api_key_permission_not_grantable",
+            )
 
         usage_quota = _quota(usage_quota)
         if expires_at is not None and ensure_utc(expires_at) <= now_utc():
-            raise ApiKeyError("expiry must be in the future")
+            raise ApiKeyError("expiry must be in the future", code="api_key_expiry_in_past")
 
         raw = self.generate()
         key = ApiKey(

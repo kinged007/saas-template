@@ -90,9 +90,9 @@ class AuthService:
     ) -> User:
         email = email.lower()
         if not settings.auth_allow_registration:
-            raise AuthError("registration is disabled")
+            raise AuthError("registration is disabled", code="registration_disabled")
         if await self.get_by_email(email):
-            raise AuthError("an account with this email already exists")
+            raise AuthError("an account with this email already exists", code="email_taken")
         # Derive names — prefer explicit first/last, fallback to splitting display_name
         if not first_name and not last_name and display_name:
             first_name, last_name = self._split_display_name(display_name)
@@ -101,7 +101,7 @@ class AuthService:
                 # Fallback: use display_name as first_name for legacy single-name registrations
                 first_name = display_name.strip().split()[0] if display_name.strip() else None
             if not first_name:
-                raise AuthError("first_name is required")
+                raise AuthError("first_name is required", code="first_name_required")
         display = self._format_display_name(first_name, last_name, display_name) or (
             display_name or "User"
         )
@@ -177,7 +177,7 @@ class AuthService:
             user = await self._session.get(User, link.user_id)
             if user is not None:
                 if not user.is_active:
-                    raise AuthError("account is disabled")
+                    raise AuthError("account is disabled", code="account_inactive")
                 user.last_login_at = now_utc()
                 await self._session.commit()
                 await publish_audit(
@@ -199,7 +199,7 @@ class AuthService:
         user = await self.get_by_email(email)
         if user is None:
             if not settings.auth_allow_registration:
-                raise AuthError("registration is disabled")
+                raise AuthError("registration is disabled", code="registration_disabled")
             email = email.lower()
             user = User(
                 email=email,
@@ -232,7 +232,7 @@ class AuthService:
                 logger.exception("failed to provision profile for oauth user %s", user.id)
         else:
             if not user.is_active:
-                raise AuthError("account is disabled")
+                raise AuthError("account is disabled", code="account_inactive")
         self._session.add(OAuthAccount(user_id=user.id, provider=provider, subject=subject))
         from sqlalchemy.exc import IntegrityError
 
@@ -242,10 +242,13 @@ class AuthService:
             await self._session.rollback()
             existing = (await self._session.execute(stmt)).scalar_one_or_none()
             if existing is not None and existing.user_id != user.id:
-                raise AuthError("this sign-in is already linked to another account") from None
+                raise AuthError(
+                    "this sign-in is already linked to another account",
+                    code="oauth_identity_linked",
+                ) from None
             user = await self._session.get(User, existing.user_id) if existing else user
             if user is None or not user.is_active:
-                raise AuthError("account is disabled") from None
+                raise AuthError("account is disabled", code="account_inactive") from None
         user.last_login_at = now_utc()
         await self._session.commit()
         await publish_audit(
@@ -270,14 +273,14 @@ class AuthService:
         self, email: str, password: str, *, ip_address: str | None = None
     ) -> User:
         if not settings.auth_password_enabled:
-            raise AuthError("password login is disabled")
+            raise AuthError("password login is disabled", code="password_login_disabled")
         user = await self.get_by_email(email)
         if user is None or user.password_hash is None:
-            raise AuthError("invalid credentials")
+            raise AuthError("invalid credentials", code="invalid_credentials")
         if not PasswordHasher.verify(password, user.password_hash):
-            raise AuthError("invalid credentials")
+            raise AuthError("invalid credentials", code="invalid_credentials")
         if not user.is_active:
-            raise AuthError("account is disabled")
+            raise AuthError("account is disabled", code="account_inactive")
         user.last_login_at = now_utc()
         await self._session.commit()
         await publish_audit(
@@ -333,15 +336,15 @@ class AuthService:
         result = await self._session.execute(stmt)
         row = result.scalar_one_or_none()
         if row is None:
-            raise AuthError("invalid refresh token")
+            raise AuthError("invalid refresh token", code="invalid_refresh_token")
         # Expired first: an old rotated row is a replay of a dead token, not a
         # compromise, and must not take the user's live sessions down with it.
         if ensure_utc(row.expires_at) < now_utc():
-            raise AuthError("refresh token expired")
+            raise AuthError("refresh token expired", code="refresh_token_expired")
         if row.revoked_at is None:
             user = await self._session.get(User, row.user_id)
             if user is None or not user.is_active:
-                raise AuthError("account is disabled")
+                raise AuthError("account is disabled", code="account_inactive")
             # Claim the row: one UPDATE whose rowcount elects exactly one
             # winner when two rotations race, on both engines. The default
             # "evaluate" sync would mark this session's copy rotated even
@@ -377,7 +380,7 @@ class AuthService:
         if row.revoke_reason != "rotated":
             # Revoked by a user action (logout, "revoke other sessions",
             # password change). Replaying it is a stale cookie, not theft.
-            raise AuthError("invalid refresh token")
+            raise AuthError("invalid refresh token", code="invalid_refresh_token")
         # Already rotated: presenting it again is a compromise signal. A
         # refresh whose response never reached the client re-presents this
         # row benignly and takes the same branch — see #924.
@@ -400,7 +403,7 @@ class AuthService:
                 row.user_id,
                 revoked,
             )
-        raise AuthError("invalid refresh token")
+        raise AuthError("invalid refresh token", code="invalid_refresh_token")
 
     async def revoke_session(
         self,
@@ -418,7 +421,7 @@ class AuthService:
         rows = await self.list_sessions(user_id)
         row = next((r for r in rows if r.id == session_id), None)
         if row is None:
-            raise AuthError("session not found")
+            raise AuthError("session not found", code="session_not_found")
         if row.revoked_at is None:
             row.revoked_at = now_utc()
             row.revoke_reason = "user"
@@ -557,9 +560,9 @@ class AuthService:
         )
         row = (await self._session.execute(stmt)).scalar_one_or_none()
         if row is None or row.consumed_at is not None:
-            raise AuthError("invalid or expired token")
+            raise AuthError("invalid or expired token", code="auth_token_invalid")
         if ensure_utc(row.expires_at) < now_utc():
-            raise AuthError("invalid or expired token")
+            raise AuthError("invalid or expired token", code="auth_token_invalid")
         row.consumed_at = now_utc()
         return row
 
@@ -600,7 +603,7 @@ class AuthService:
         row = await self._consume_token(token, RESET_PURPOSE)
         user = await self._session.get(User, row.user_id)
         if user is None or not user.is_active:
-            raise AuthError("account is disabled")
+            raise AuthError("account is disabled", code="account_inactive")
         user.password_hash = PasswordHasher.hash(new_password)
         await self._session.execute(
             update(RefreshToken)
@@ -674,7 +677,7 @@ class AuthService:
         row = await self._consume_token(token, VERIFY_PURPOSE)
         user = await self._session.get(User, row.user_id)
         if user is None or not user.is_active:
-            raise AuthError("account is disabled")
+            raise AuthError("account is disabled", code="account_inactive")
         user.email_verified_at = now_utc()
         await self._session.commit()
         await publish_audit(
