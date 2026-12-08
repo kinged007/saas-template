@@ -84,7 +84,7 @@ async def resolve_auth_principal(
     """
     if credentials is None:
         raise ApiError(
-            status.HTTP_401_UNAUTHORIZED, "missing credentials", code="missing_credentials"
+            status.HTTP_401_UNAUTHORIZED, "missing credentials", code="credentials_missing"
         )
     # JWT session tokens take precedence; API keys are the fallback.
     try:
@@ -94,9 +94,7 @@ async def resolve_auth_principal(
     if payload is not None:
         user_id = payload.get("sub")
         if not user_id or payload.get("type") != "access":
-            raise ApiError(
-                status.HTTP_401_UNAUTHORIZED, "invalid token type", code="invalid_credentials"
-            )
+            raise ApiError(status.HTTP_401_UNAUTHORIZED, "invalid token type", code="token_invalid")
         user = await AuthService(db).get_user(user_id)
         if user is None or not user.is_active:
             raise ApiError(
@@ -114,7 +112,7 @@ async def resolve_auth_principal(
         raise ApiError(
             status.HTTP_401_UNAUTHORIZED,
             "invalid or expired credentials",
-            code="invalid_credentials",
+            code="token_invalid",
         )
     user = await AuthService(db).get_user(api_key.created_by_user_id)
     if user is None or not user.is_active:
@@ -350,7 +348,7 @@ def require_key_permission(permission: str):
         raise ApiError(
             status.HTTP_403_FORBIDDEN,
             f"missing permission: {permission}",
-            code="missing_permission",
+            code="permission_missing",
         ) from None
 
     return checker
@@ -400,7 +398,7 @@ def require_permission(permission: str):
             raise ApiError(
                 status.HTTP_403_FORBIDDEN,
                 f"missing permission: {permission}",
-                code="missing_permission",
+                code="permission_missing",
             ) from None
         service = WorkspaceService(db)
         membership = await service.get_membership(workspace_id, principal.user.id)
@@ -416,7 +414,7 @@ def require_permission(permission: str):
         raise ApiError(
             status.HTTP_403_FORBIDDEN,
             f"missing permission: {permission}",
-            code="missing_permission",
+            code="permission_missing",
         ) from None
 
     return checker

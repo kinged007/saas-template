@@ -24,8 +24,8 @@ from urllib.parse import urlsplit
 import httpx
 import jwt
 
-from src.api.errors import CodedError
 from src.core.cache import SingleFlight, TtlCache
+from src.core.errors import CodedError
 from src.settings import settings
 
 logger = logging.getLogger(__name__)

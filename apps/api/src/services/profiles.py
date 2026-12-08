@@ -339,7 +339,7 @@ class ProfileService:
             if not password:
                 raise ApiError(422, "password required", code="password_required")
             if not PasswordHasher.verify(password, user.password_hash):
-                raise ApiError(403, "invalid password", code="invalid_password")
+                raise ApiError(403, "invalid password", code="password_invalid")
         # Publish audit before delete (retain email for trail)
         try:
             await publish_audit(

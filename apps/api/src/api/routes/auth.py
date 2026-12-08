@@ -41,7 +41,7 @@ from src.schemas.api import (
     TwoFactorSetupConfirm,
     VerifyEmailRequest,
 )
-from src.services.auth import AuthError, AuthService
+from src.services.auth import AuthError, AuthService, CurrentSessionError
 from src.services.profiles import ProfileService
 from src.services.serializers import (
     profile_to_dict,
@@ -192,12 +192,8 @@ async def register(
             ip_address=_client_ip(request),
         )
     except AuthError as exc:
-        msg = str(exc)
-        if msg == "registration is disabled":
+        if exc.code == "registration_disabled":
             raise api_error(status.HTTP_403_FORBIDDEN, exc) from None
-        # Map missing names to 422, else 409
-        if "first_name and last_name" in msg:
-            raise api_error(status.HTTP_422_UNPROCESSABLE_ENTITY, exc) from None
         raise api_error(status.HTTP_409_CONFLICT, exc) from None
     pair = await service.issue_tokens(
         user, ip_address=_client_ip(request), user_agent=_user_agent(request)
@@ -274,8 +270,7 @@ async def reset_password(
             body.token, body.new_password, ip_address=_client_ip(request)
         )
     except AuthError as exc:
-        msg = str(exc)
-        if msg == "password login is disabled":
+        if exc.code == "password_login_disabled":
             raise api_error(status.HTTP_403_FORBIDDEN, exc) from None
         raise api_error(status.HTTP_400_BAD_REQUEST, exc) from None
     return {"detail": "password updated"}
@@ -351,8 +346,7 @@ async def login(
     except AuthError as exc:
         limiter.fail(key)
         limiter.fail(account_key)
-        msg = str(exc)
-        if msg in ("password login is disabled",):
+        if exc.code == "password_login_disabled":
             raise api_error(status.HTTP_403_FORBIDDEN, exc) from None
         raise api_error(status.HTTP_401_UNAUTHORIZED, exc) from None
     # Captured before the try: the helper's rollback expires the instance,
@@ -411,7 +405,7 @@ async def refresh(
     raw = cookie_token or body.refresh_token
     if raw is None:
         raise ApiError(
-            status.HTTP_401_UNAUTHORIZED, "missing refresh token", code="missing_refresh_token"
+            status.HTTP_401_UNAUTHORIZED, "missing refresh token", code="refresh_token_missing"
         )
     if cookie_token is not None:
         require_csrf(request)
@@ -715,7 +709,7 @@ async def logout(
     raw = cookie_token or body.refresh_token
     if raw is None:
         raise ApiError(
-            status.HTTP_401_UNAUTHORIZED, "missing refresh token", code="missing_refresh_token"
+            status.HTTP_401_UNAUTHORIZED, "missing refresh token", code="refresh_token_missing"
         )
     if cookie_token is not None:
         require_csrf(request)
@@ -741,8 +735,7 @@ async def revoke_session(
             ip_address=_client_ip(request),
         )
     except AuthError as exc:
-        msg = str(exc)
-        if msg == "cannot revoke the current session":
+        if isinstance(exc, CurrentSessionError):
             raise api_error(status.HTTP_400_BAD_REQUEST, exc) from None
         raise api_error(status.HTTP_404_NOT_FOUND, exc) from None
 

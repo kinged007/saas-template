@@ -243,7 +243,7 @@ async def _require_run_access(
             await record_key_use(api_key, db, response)
             return
         raise ApiError(
-            status.HTTP_403_FORBIDDEN, f"missing permission: {JOB_READ}", code="missing_permission"
+            status.HTTP_403_FORBIDDEN, f"missing permission: {JOB_READ}", code="permission_missing"
         ) from None
     membership = await WorkspaceService(db).get_membership(run.workspace_id, principal.user.id)
     if membership is None:
@@ -253,7 +253,7 @@ async def _require_run_access(
     _, role = membership
     if not ("*" in role.permissions or JOB_READ in role.permissions):
         raise ApiError(
-            status.HTTP_403_FORBIDDEN, f"missing permission: {JOB_READ}", code="missing_permission"
+            status.HTTP_403_FORBIDDEN, f"missing permission: {JOB_READ}", code="permission_missing"
         )
 
 
@@ -292,7 +292,7 @@ async def _require_job_access(
             await record_key_use(api_key, db, response)
             return
         raise ApiError(
-            status.HTTP_403_FORBIDDEN, f"missing permission: {required}", code="missing_permission"
+            status.HTTP_403_FORBIDDEN, f"missing permission: {required}", code="permission_missing"
         ) from None
     membership = await WorkspaceService(db).get_membership(
         definition.workspace_id, principal.user.id
@@ -305,7 +305,7 @@ async def _require_job_access(
     if "*" in role.permissions or required in role.permissions:
         return
     raise ApiError(
-        status.HTTP_403_FORBIDDEN, f"missing permission: {required}", code="missing_permission"
+        status.HTTP_403_FORBIDDEN, f"missing permission: {required}", code="permission_missing"
     ) from None
 
 

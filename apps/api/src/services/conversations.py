@@ -6,8 +6,8 @@ from typing import Literal
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.api.errors import CodedError
 from src.core.dates import iso_or_none, now_utc
+from src.core.errors import CodedError
 from src.events.bus import EventBus
 from src.events.publisher import publish_audit, publish_event
 from src.events.subjects import Subjects
@@ -106,7 +106,9 @@ class ConversationService:
             )
         )
         if result.scalar_one_or_none() is None:
-            raise ConversationForbidden("you are not a member of this workspace")
+            raise ConversationForbidden(
+                "you are not a member of this workspace", code="not_a_member"
+            )
 
     async def _get_participant(
         self, conversation_id: str, user_id: str
@@ -719,9 +721,7 @@ class ConversationService:
         # Permission check: if actor is user, must be participant and member
         if actor_type == "user":
             if not actor_user_id:
-                raise ConversationError(
-                    "actor_user_id required for user rename", code="conversation_actor_required"
-                )
+                raise ConversationError("actor_user_id required for user rename")
             await self._ensure_membership(workspace_id, actor_user_id)
             part = await self._get_participant(conversation_id, actor_user_id)
             if part is None:
@@ -979,7 +979,7 @@ class ConversationService:
             raise ConversationForbidden("you are not a participant of this conversation")
         # Validate sort
         if sort_by not in ("created_at",):
-            raise ConversationError("invalid sort field", code="conversation_invalid_sort")
+            raise ConversationError("invalid sort field", code="query_field_unknown")
         stmt = select(Message).where(Message.conversation_id == conversation_id)
         count_res = await self._session.execute(select(func.count()).select_from(stmt.subquery()))
         total = int(count_res.scalar_one())

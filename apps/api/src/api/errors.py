@@ -7,9 +7,9 @@ client translates (`errors.<code>` in the web catalogs). The codes the template
 raises are listed in docs/API_ERRORS.md.
 
 Template code raises `ApiError(status, detail, code=...)`, or a service raises
-a `CodedError` subclass and the route maps it with `api_error(status, exc)`. A
-plain `HTTPException(status, detail)` — adopter code written before codes
-existed — still works and gets the status-derived code from STATUS_CODES.
+a `CodedError` subclass (`src/core/errors.py`) and the route maps it with
+`api_error(status, exc)`. A plain `HTTPException(status, detail)` in adopter
+code still works and gets the status-derived code from STATUS_CODES.
 
 Malformed ids in StringUUID columns:
 
@@ -45,15 +45,16 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Mapping
-from http import HTTPStatus
 
 from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
+from fastapi.utils import is_body_allowed_for_status_code
 from sqlalchemy.exc import StatementError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from src.core.errors import CodedError
 from src.db.base import MalformedUUIDError
 
 logger = logging.getLogger(__name__)
@@ -78,21 +79,6 @@ class ApiError(HTTPException):
     ) -> None:
         super().__init__(status_code, detail, headers=dict(headers) if headers else None)
         self.code = code
-
-
-class CodedError(Exception):
-    """Base for service exceptions that carry the `code` the route returns.
-
-    Subclasses set a class-level default; a raise site that means something
-    more specific passes `code=`.
-    """
-
-    code = "error"
-
-    def __init__(self, message: str = "", *, code: str | None = None) -> None:
-        super().__init__(message)
-        if code is not None:
-            self.code = code
 
 
 def api_error(
@@ -140,16 +126,13 @@ def register_error_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(StarletteHTTPException)
     async def _handle_http(request: Request, exc: StarletteHTTPException) -> JSONResponse:
-        detail = exc.detail
-        if detail is None:
-            try:
-                detail = HTTPStatus(exc.status_code).phrase
-            except ValueError:
-                detail = "error"
+        headers = getattr(exc, "headers", None)
+        if not is_body_allowed_for_status_code(exc.status_code):
+            return Response(status_code=exc.status_code, headers=headers)
         return JSONResponse(
             status_code=exc.status_code,
-            content={"detail": jsonable_encoder(detail), "code": error_code(exc)},
-            headers=getattr(exc, "headers", None),
+            content={"detail": jsonable_encoder(exc.detail), "code": error_code(exc)},
+            headers=headers,
         )
 
     @app.exception_handler(RequestValidationError)
@@ -161,8 +144,8 @@ def register_error_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(Exception)
     async def _handle_unexpected(request: Request, exc: Exception) -> JSONResponse:
-        # Starlette still re-raises after this response, so the traceback is
-        # logged as before; only the body changes from plain text to JSON.
+        # ServerErrorMiddleware sends this body and then re-raises, so the
+        # traceback is still logged and raise_app_exceptions tests still see it.
         return JSONResponse(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             content={"detail": "internal server error", "code": "internal_error"},

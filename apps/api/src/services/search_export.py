@@ -161,7 +161,7 @@ async def _ensure_membership(session: AsyncSession, workspace_id: str, user_id: 
         )
     )
     if result.scalar_one_or_none() is None:
-        raise ConversationForbidden("you are not a member of this workspace")
+        raise ConversationForbidden("you are not a member of this workspace", code="not_a_member")
 
 
 # Excel and LibreOffice evaluate a cell starting with one of these as a formula

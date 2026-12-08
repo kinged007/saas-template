@@ -9,8 +9,8 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.api.errors import CodedError
 from src.core.dates import ensure_utc, now_utc
+from src.core.errors import CodedError
 from src.core.permissions import (
     ALL_PERMISSIONS,
     KEY_ONLY_PERMISSIONS,
@@ -649,7 +649,7 @@ class WorkspaceService:
         )
         member = (await self._session.execute(stmt)).scalar_one_or_none()
         if member is None:
-            raise WorkspaceError("membership not found", code="membership_not_found")
+            raise WorkspaceError("membership not found", code="not_a_member")
         role = await self._session.get(Role, member.role_id)
         if role and is_owner_role_name(role.name):
             raise WorkspaceError(
@@ -1263,25 +1263,25 @@ class WorkspaceService:
         )
         if unknown:
             raise WorkspaceError(
-                f"unknown permissions: {', '.join(unknown)}", code="role_permissions_unknown"
+                f"unknown permissions: {', '.join(unknown)}", code="permission_unknown"
             )
         key_only = sorted(set(permissions) & set(KEY_ONLY_PERMISSIONS))
         if key_only:
             raise WorkspaceError(
                 f"API-key-only permissions cannot be granted to roles: {', '.join(key_only)}",
-                code="role_permissions_key_only",
+                code="permission_key_only",
             )
         if "*" in permissions:
             # Reserved for owner — minting it would clone owner minus the name.
             raise WorkspaceError(
-                '"*" is reserved for the owner role', code="role_permission_wildcard_reserved"
+                '"*" is reserved for the owner role', code="permission_wildcard_reserved"
             )
         if not owner:
             denied = sorted(set(permissions) - assignable)
             if denied:
                 raise WorkspaceForbidden(
                     f"cannot grant permissions you do not have: {', '.join(denied)}",
-                    code="role_permissions_not_held",
+                    code="permission_not_held",
                 )
 
     async def _check_name_free(

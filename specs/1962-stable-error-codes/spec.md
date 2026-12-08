@@ -40,11 +40,12 @@ An adopter's route raises `HTTPException(404, "gizmo not found")` and was writte
 
 ## Code naming
 
-- `snake_case`, `[a-z0-9_]+`, starts with the object or area: `workspace_not_found`, `api_key_quota_exceeded`, `invitation_expired`.
+- `snake_case`, `[a-z0-9_]+`, `<object>_<problem>`: `workspace_not_found`, `credentials_missing`, `token_invalid`, `invitation_expired`. The object comes first so related codes sort together.
 - Names say what went wrong, not the status: `workspace_slug_taken`, not `conflict_1`.
 - One code per distinct condition a user could act on differently. Two raise sites with the same meaning share a code.
 - The status fallback names (`not_found`, `forbidden`, …) are reserved for errors with no more specific meaning.
 - A code, once released, is never renamed (adopters' catalogs and clients key on it).
+- A code names something the user or client can act on. A server-side bug raises the class default (`job_error`, `conversation_error`), not a specific code.
 
 ## Out of Scope
 

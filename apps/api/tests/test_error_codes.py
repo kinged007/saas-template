@@ -10,7 +10,7 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy.exc import StatementError
 
 from src.api.errors import ApiError, CodedError, api_error
-from tests.conftest import create_workspace, register_user, ws_headers
+from tests.conftest import auth_headers, create_workspace, login, register_user, ws_headers
 
 
 @pytest.fixture
@@ -77,9 +77,21 @@ async def test_unknown_route_and_method_have_codes(app_client):
 async def test_malformed_id_404_has_code(app_client):
     tokens = await register_user(app_client, "codes1@example.com")
     ws = await create_workspace(app_client, tokens)
-    resp = await app_client.get("/api/v1/webhooks/not-a-uuid", headers=ws_headers(tokens, ws["id"]))
-    assert resp.status_code in (404, 422)
-    assert resp.json()["code"] in ("not_found", "validation_error")
+    resp = await app_client.get(
+        "/api/v1/conversations/not-a-uuid", headers=ws_headers(tokens, ws["id"])
+    )
+    assert resp.status_code == 404
+    assert resp.json() == {"detail": "not found", "code": "not_found"}
+
+
+async def test_status_without_body_stays_empty(app, raw_client):
+    @app.get("/__test__/not-modified")
+    async def _raise() -> None:
+        raise HTTPException(304)
+
+    resp = await raw_client.get("/__test__/not-modified")
+    assert resp.status_code == 304
+    assert resp.content == b""
 
 
 async def test_unhandled_error_is_json_500_with_code(app, raw_client):
@@ -93,14 +105,23 @@ async def test_unhandled_error_is_json_500_with_code(app, raw_client):
 
 
 async def test_two_factor_challenge_keeps_its_code(app_client):
-    """`2fa_required` predates this change; its value and detail shape are kept."""
-    from src.api.errors import error_code
+    """`2fa_required` predates this change; its value and detail object are kept."""
+    from tests.test_auth_2fa_sessions import _enrol
 
-    exc = HTTPException(401, {"code": "2fa_required", "challenge_token": "t"})
-    assert error_code(exc) == "2fa_required"
+    await register_user(app_client, "codes-2fa@example.com")
+    tokens = await login(app_client, "codes-2fa@example.com")
+    await _enrol(app_client, auth_headers(tokens))
+    resp = await app_client.post(
+        "/api/v1/auth/login", json={"email": "codes-2fa@example.com", "password": "Password123!"}
+    )
+    assert resp.status_code == 401
+    body = resp.json()
+    assert body["code"] == "2fa_required"
+    assert body["detail"]["code"] == "2fa_required"
+    assert set(body["detail"]) == {"code", "challenge_token"}
 
 
-async def test_missing_permission_code(app_client):
+async def test_membership_and_credential_codes(app_client):
     owner = await register_user(app_client, "codes2@example.com")
     ws = await create_workspace(app_client, owner)
     stranger = await register_user(app_client, "codes3@example.com")
@@ -111,7 +132,7 @@ async def test_missing_permission_code(app_client):
     assert resp.json()["code"] == "not_a_member"
     unauth = await app_client.get("/api/v1/auth/me")
     assert unauth.status_code == 401
-    assert unauth.json()["code"] == "missing_credentials"
+    assert unauth.json()["code"] == "credentials_missing"
 
 
 def _template_sources():
@@ -161,8 +182,9 @@ def test_every_code_is_documented():
     for _, path in _template_sources():
         for node in ast.walk(ast.parse(path.read_text())):
             if isinstance(node, ast.keyword) and node.arg == "code":
-                if isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
-                    used.add(node.value.value)
+                for const in ast.walk(node.value):
+                    if isinstance(const, ast.Constant) and isinstance(const.value, str):
+                        used.add(const.value)
             if isinstance(node, ast.ClassDef):
                 for stmt in node.body:
                     if (

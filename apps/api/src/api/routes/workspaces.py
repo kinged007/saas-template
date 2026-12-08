@@ -353,6 +353,6 @@ async def leave_workspace(
     except WorkspaceForbidden as exc:
         raise api_error(status.HTTP_403_FORBIDDEN, exc) from None
     except WorkspaceError as exc:
-        if str(exc) == "owners cannot leave the workspace":
+        if exc.code == "workspace_owner_cannot_leave":
             raise api_error(status.HTTP_409_CONFLICT, exc) from None
         raise api_error(status.HTTP_404_NOT_FOUND, exc) from None

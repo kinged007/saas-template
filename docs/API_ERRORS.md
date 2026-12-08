@@ -63,20 +63,15 @@ Used when an error is raised without a specific code.
 | `api_key_name_blank` | The key name is empty. |
 | `api_key_not_allowed` | API keys cannot perform this action. |
 | `api_key_not_found` | The API key does not exist. |
-| `api_key_permission_not_grantable` | The caller cannot grant permissions they do not hold. |
-| `api_key_permission_unknown` | The request names unknown permissions. |
 | `api_key_quota_exceeded` | The key's monthly usage quota is used up. |
 | `api_key_quota_invalid` | The quota is not an integer in range. |
 | `api_key_wrong_workspace` | The API key is scoped to another workspace. |
 | `auth_error` | Authentication request refused (generic). |
-| `auth_token_invalid` | The reset or verification link is invalid, expired or used. |
-| `conversation_actor_required` | A rename needs an acting user. |
 | `conversation_cannot_remove_self` | A participant cannot remove themselves. |
 | `conversation_error` | Conversation request refused (generic). |
 | `conversation_forbidden` | The caller is not a participant of the conversation. |
 | `conversation_initial_message_required` | The first message is missing. |
 | `conversation_initial_message_too_long` | The first message is too long. |
-| `conversation_invalid_sort` | The sort field is not allowed. |
 | `conversation_not_found` | The conversation does not exist. |
 | `conversation_participant_not_member` | A listed participant is not a workspace member. |
 | `conversation_participants_required` | No other participant was given. |
@@ -84,19 +79,18 @@ Used when an error is raised without a specific code.
 | `conversation_title_required` | The title is missing. |
 | `conversation_title_too_long` | The title is too long. |
 | `conversation_too_many_participants` | Too many participants. |
+| `credentials_invalid` | The email or password is wrong. |
+| `credentials_missing` | No credentials were sent. |
 | `csrf_rejected` | Cross-origin request or missing CSRF header. |
-| `current_session` | The current session cannot be revoked here. |
 | `custom_data_invalid` | `custom_data` is not a JSON object. |
 | `custom_data_too_large` | `custom_data` exceeds the size or key limits. |
 | `delete_confirmation_invalid` | The confirmation text is not `DELETE`. |
+| `email_link_invalid` | The reset or verification link is invalid, expired or used. |
 | `email_taken` | An account with this email already exists. |
 | `export_format_unknown` | The export format is not `csv` or `json`. |
 | `export_resource_unknown` | The export resource is not recognised. |
 | `first_name_required` | Registration needs a first name. |
-| `invalid_credentials` | Wrong email or password, or an invalid or expired token or key. |
-| `invalid_password` | The password is wrong. |
 | `invalid_query` | The list query is invalid (generic). |
-| `invalid_refresh_token` | The refresh token is unknown, revoked or replayed. |
 | `invitation_already_pending` | A pending invitation for this email exists. |
 | `invitation_email_mismatch` | The invitation was issued to another email. |
 | `invitation_expired` | The invitation has expired. |
@@ -105,7 +99,6 @@ Used when an error is raised without a specific code.
 | `invitation_not_pending` | The invitation is no longer pending. |
 | `invitation_not_resendable` | An accepted or revoked invitation cannot be re-sent. |
 | `invitation_owner_role_not_allowed` | Nobody can be invited to the owner role. |
-| `invitation_wrong_workspace` | The invitation belongs to another workspace. |
 | `invitations_disabled` | Invitations are turned off for this workspace. |
 | `job_cipher_unavailable` | No cipher is configured for secret job parameters. |
 | `job_cron_schedule_invalid` | The cron schedule is empty, too long or invalid. |
@@ -116,7 +109,6 @@ Used when an error is raised without a specific code.
 | `job_param_out_of_range` | A numeric job parameter is out of range. |
 | `job_param_required` | A required job parameter is missing. |
 | `job_param_too_long` | A text job parameter is too long. |
-| `job_param_type_unknown` | The job schema declares an unknown parameter type. |
 | `job_param_unknown` | Unknown job parameters were given. |
 | `job_validation_error` | The job definition is invalid (generic). |
 | `member_cannot_remove_self` | A member cannot remove themselves. |
@@ -124,13 +116,9 @@ Used when an error is raised without a specific code.
 | `member_not_found` | The member does not exist in this workspace. |
 | `member_not_suspendable` | The member cannot be suspended in their current state. |
 | `member_not_suspended` | The member is not suspended. |
-| `membership_not_found` | The caller has no membership in this workspace. |
 | `message_body_required` | The message body is missing. |
 | `message_not_found` | The message is not in this conversation. |
 | `message_too_long` | The message is too long. |
-| `missing_credentials` | No credentials were sent. |
-| `missing_permission` | The caller's role or key lacks the required permission. |
-| `missing_refresh_token` | No refresh token was sent. |
 | `name_required` | Registration needs a name. |
 | `no_editable_fields` | The update has no editable fields. |
 | `not_a_member` | The caller is not a member of this workspace. |
@@ -149,11 +137,17 @@ Used when an error is raised without a specific code.
 | `oauth_state_invalid` | The sign-in state is invalid or expired. |
 | `ownership_transfer_already_owner` | The caller already owns the workspace. |
 | `ownership_transfer_target_inactive` | The new owner must be an active member. |
+| `password_invalid` | The password is wrong. |
 | `password_login_disabled` | Password sign-in is turned off. |
 | `password_owner_protected` | The workspace owner's password cannot be changed here. |
 | `password_required` | The password is required. |
 | `password_self_not_allowed` | Change your own password from the account page. |
 | `password_superuser_protected` | A superuser's password cannot be changed here. |
+| `permission_key_only` | API-key-only permissions cannot be put on a role. |
+| `permission_missing` | The caller's role or key lacks the required permission. |
+| `permission_not_held` | The caller cannot grant permissions they do not hold. |
+| `permission_unknown` | The request names unknown permissions. |
+| `permission_wildcard_reserved` | The `*` permission is reserved for owners. |
 | `profile_not_found` | The user or profile does not exist. |
 | `query_field_unknown` | Filter or sort on an unknown field. |
 | `query_operator_unsupported` | The filter operator is not supported. |
@@ -161,20 +155,20 @@ Used when an error is raised without a specific code.
 | `query_sort_invalid` | The sort order is invalid. |
 | `query_sort_mismatch` | Sort fields and orders differ in length. |
 | `refresh_token_expired` | The refresh token has expired. |
+| `refresh_token_invalid` | The refresh token is unknown, revoked or replayed. |
+| `refresh_token_missing` | No refresh token was sent. |
 | `registration_disabled` | Registration is turned off. |
 | `role_name_blank` | The role name is empty. |
 | `role_name_taken` | A role with this name exists. |
 | `role_not_found` | The role does not exist in this workspace. |
 | `role_owner_immutable` | The owner role cannot be changed. |
-| `role_permission_wildcard_reserved` | The `*` permission is reserved for owners. |
-| `role_permissions_key_only` | API-key-only permissions cannot be put on a role. |
-| `role_permissions_not_held` | The caller cannot grant permissions they do not hold. |
-| `role_permissions_unknown` | The request names unknown permissions. |
 | `search_query_invalid` | The search text must be 2 to 200 characters. |
+| `session_current_not_revocable` | The current session cannot be revoked here; sign out instead. |
 | `session_not_found` | The session does not exist. |
 | `session_revoked` | The session was signed out. |
 | `session_self_not_allowed` | Manage your own sessions from the account page. |
 | `superuser_required` | Deployment administrator access is required. |
+| `token_invalid` | The access token or API key is invalid or expired. |
 | `two_factor_already_enabled` | Two-factor authentication is already on. |
 | `two_factor_challenge_invalid` | The two-factor challenge is invalid, expired or used. |
 | `two_factor_code_invalid` | The authentication or backup code is wrong. |

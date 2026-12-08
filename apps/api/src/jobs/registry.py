@@ -26,7 +26,7 @@ from typing import Any
 
 from croniter import croniter
 
-from src.api.errors import CodedError
+from src.core.errors import CodedError
 from src.events.bus import EventBus
 from src.models.jobs import MissedJobPolicy
 
@@ -122,9 +122,7 @@ def validate_params(schema: dict[str, dict[str, Any]], values: dict[str, Any]) -
     for name, rules in (schema or {}).items():
         ptype = rules.get("type", "string")
         if ptype not in PARAM_TYPES:
-            raise ValidationError(
-                f"param {name!r}: unknown type {ptype!r}", code="job_param_type_unknown"
-            )
+            raise ValidationError(f"param {name!r}: unknown type {ptype!r}")
         supplied = name in (values or {})
         raw = (values or {}).get(name)
         if not supplied or raw is None:

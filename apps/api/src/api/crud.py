@@ -22,7 +22,7 @@ from fastapi import Request
 from sqlalchemy import Select
 from sqlalchemy.sql import ColumnElement
 
-from src.api.errors import CodedError
+from src.core.errors import CodedError
 from src.services.profile_helpers import escape_like
 
 _COMPARATORS = {

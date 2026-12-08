@@ -167,7 +167,7 @@ async def accept_invitation(
             raise ApiError(
                 status.HTTP_400_BAD_REQUEST,
                 "invitation not found in this workspace",
-                code="invitation_wrong_workspace",
+                code="invitation_not_found",
             )
     try:
         workspace = await WorkspaceService(db, container.bus).accept_invitation(

@@ -8,8 +8,8 @@ from typing import Literal
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.api.errors import CodedError
 from src.core.dates import ensure_utc, iso_or_none, now_utc
+from src.core.errors import CodedError
 from src.core.security.password import PasswordHasher
 from src.core.security.tokens import OpaqueToken, create_access_token
 from src.events.bus import EventBus
@@ -36,7 +36,7 @@ class AuthError(CodedError):
 class CurrentSessionError(AuthError):
     """The caller asked to revoke the session it is authenticated with."""
 
-    code = "current_session"
+    code = "session_current_not_revocable"
 
 
 @dataclass
@@ -276,9 +276,9 @@ class AuthService:
             raise AuthError("password login is disabled", code="password_login_disabled")
         user = await self.get_by_email(email)
         if user is None or user.password_hash is None:
-            raise AuthError("invalid credentials", code="invalid_credentials")
+            raise AuthError("invalid credentials", code="credentials_invalid")
         if not PasswordHasher.verify(password, user.password_hash):
-            raise AuthError("invalid credentials", code="invalid_credentials")
+            raise AuthError("invalid credentials", code="credentials_invalid")
         if not user.is_active:
             raise AuthError("account is disabled", code="account_inactive")
         user.last_login_at = now_utc()
@@ -336,7 +336,7 @@ class AuthService:
         result = await self._session.execute(stmt)
         row = result.scalar_one_or_none()
         if row is None:
-            raise AuthError("invalid refresh token", code="invalid_refresh_token")
+            raise AuthError("invalid refresh token", code="refresh_token_invalid")
         # Expired first: an old rotated row is a replay of a dead token, not a
         # compromise, and must not take the user's live sessions down with it.
         if ensure_utc(row.expires_at) < now_utc():
@@ -380,7 +380,7 @@ class AuthService:
         if row.revoke_reason != "rotated":
             # Revoked by a user action (logout, "revoke other sessions",
             # password change). Replaying it is a stale cookie, not theft.
-            raise AuthError("invalid refresh token", code="invalid_refresh_token")
+            raise AuthError("invalid refresh token", code="refresh_token_invalid")
         # Already rotated: presenting it again is a compromise signal. A
         # refresh whose response never reached the client re-presents this
         # row benignly and takes the same branch — see #924.
@@ -403,7 +403,7 @@ class AuthService:
                 row.user_id,
                 revoked,
             )
-        raise AuthError("invalid refresh token", code="invalid_refresh_token")
+        raise AuthError("invalid refresh token", code="refresh_token_invalid")
 
     async def revoke_session(
         self,
@@ -560,9 +560,9 @@ class AuthService:
         )
         row = (await self._session.execute(stmt)).scalar_one_or_none()
         if row is None or row.consumed_at is not None:
-            raise AuthError("invalid or expired token", code="auth_token_invalid")
+            raise AuthError("invalid or expired token", code="email_link_invalid")
         if ensure_utc(row.expires_at) < now_utc():
-            raise AuthError("invalid or expired token", code="auth_token_invalid")
+            raise AuthError("invalid or expired token", code="email_link_invalid")
         row.consumed_at = now_utc()
         return row
 

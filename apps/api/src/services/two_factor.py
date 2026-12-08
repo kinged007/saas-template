@@ -7,8 +7,8 @@ from datetime import timedelta
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.api.errors import CodedError
 from src.core.dates import now_utc
+from src.core.errors import CodedError
 from src.core.security.crypto import SecretCipher
 from src.core.security.totp import (
     generate_backup_codes,

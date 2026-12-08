@@ -9,8 +9,8 @@ from sqlalchemy import Select, case, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import set_committed_value
 
-from src.api.errors import CodedError
 from src.core.dates import ensure_utc, iso_or_none, now_utc
+from src.core.errors import CodedError
 from src.core.permissions import ALL_PERMISSIONS_INCLUDING_KEY_ONLY, KEY_ONLY_PERMISSIONS
 from src.events.bus import EventBus
 from src.events.publisher import publish_audit, publish_event
@@ -131,7 +131,7 @@ class ApiKeyService:
         unknown = sorted(requested - set(ALL_PERMISSIONS_INCLUDING_KEY_ONLY) - {"*"})
         if unknown:
             raise ApiKeyError(
-                f"unknown permissions: {', '.join(unknown)}", code="api_key_permission_unknown"
+                f"unknown permissions: {', '.join(unknown)}", code="permission_unknown"
             )
         # Notification scopes are key-only: any member may hold them on a key
         # (notifications are personal); the role cap applies to the rest.
@@ -143,7 +143,7 @@ class ApiKeyService:
             denied = sorted(capped - allowed)
             raise ApiKeyForbidden(
                 f"cannot grant permissions you do not have: {', '.join(denied)}",
-                code="api_key_permission_not_grantable",
+                code="permission_not_held",
             )
 
         usage_quota = _quota(usage_quota)
