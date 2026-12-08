@@ -15,6 +15,7 @@ Spec: `specs/1957-web-i18n-setup/spec.md`.
 - [x] T006 [AC-1] apps/web/src/main.tsx, App.tsx, types.ts — wiring and `Workspace.default_locale`.
 - [x] T007 [AC-1] apps/web/src/pages/NotFoundPage.tsx, locales/en/common.json — working example.
 - [x] T008 [AC-3] apps/web/e2e/fixtures.ts — missing-key fixture; proved with a deliberate missing key.
+- [x] T011 [AC-2] apps/web/src/contexts/WorkspaceContext.tsx — `default_locale` in the selected-workspace change check; LocaleSync resets to the browser language on sign-out.
 
 ## Phase 3 — Polish
 

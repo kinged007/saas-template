@@ -1,8 +1,9 @@
 /**
  * Pseudo-locale text: accented, bracketed and about 30% longer than English,
  * so untranslated text (plain ASCII) and clipped layouts are visible on screen.
- * Interpolations (`{{name}}`), nesting (`$t(key)`) and component tags (`<0>`)
- * are kept unchanged so they still resolve.
+ * Interpolations (`{{name}}`), nesting (`$t(key)`) and numbered component
+ * tags (`<0>`, `<1/>`) are kept unchanged so they still resolve. Named `Trans`
+ * tags (`<bold>`) are not; catalogs use numbered tags.
  */
 const ACCENTS: Record<string, string> = {
   a: "á", b: "ƀ", c: "ç", d: "ð", e: "é", f: "ƒ", g: "ĝ", h: "ĥ", i: "î", j: "ĵ",
@@ -24,7 +25,7 @@ export function pseudoLocalize(text: string): string {
   return `[${accented}${padding}]`;
 }
 
-type Catalog = { [key: string]: string | Catalog };
+export type Catalog = { [key: string]: string | Catalog };
 
 export function pseudoCatalog(catalog: Catalog): Catalog {
   return Object.fromEntries(

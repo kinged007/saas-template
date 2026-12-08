@@ -11,10 +11,14 @@ test("pseudo text is accented, bracketed and longer than the source", () => {
 });
 
 test("interpolations, nesting and component tags are kept intact", () => {
-  const out = pseudoLocalize("Hi {{name}}, see $t(common.x) and <0>docs</0>");
-  assert.ok(out.includes("{{name}}"));
-  assert.ok(out.includes("$t(common.x)"));
-  assert.ok(out.includes("<0>") && out.includes("</0>"));
+  const out = pseudoLocalize('Hi {{name}}, {{n, number}} $t(common.x, {"a":1}) <0>docs</0><1/>');
+  for (const kept of ["{{name}}", "{{n, number}}", '$t(common.x, {"a":1})', "<0>", "</0>", "<1/>"]) {
+    assert.ok(out.includes(kept), kept);
+  }
+});
+
+test("an empty string stays empty inside the brackets", () => {
+  assert.equal(pseudoLocalize(""), "[]");
 });
 
 test("a nested catalog keeps its shape", () => {

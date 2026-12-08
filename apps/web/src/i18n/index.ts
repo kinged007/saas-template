@@ -1,7 +1,7 @@
 import i18n from "i18next";
 import { initReactI18next } from "react-i18next";
 
-import { pseudoCatalog } from "./pseudo";
+import { pseudoCatalog, type Catalog } from "./pseudo";
 import { resolveLocale } from "./resolve";
 
 /**
@@ -13,8 +13,6 @@ import { resolveLocale } from "./resolve";
  * each language. Upgrade path: `import.meta.glob` without `eager` plus
  * i18next's resource-backend hook to load a language on first use.
  */
-type Catalog = { [key: string]: string | Catalog };
-
 const files = import.meta.glob<Catalog>("./locales/*/*.json", { eager: true, import: "default" });
 
 const resources: Record<string, { translation: Catalog }> = {};
@@ -30,6 +28,10 @@ resources[PSEUDO_LOCALE] = { translation: pseudoCatalog(resources.en.translation
 
 export const SUPPORTED_LOCALES: readonly string[] = Object.keys(resources);
 
+export function browserLocale(): string {
+  return resolveLocale({ browser: navigator.languages }, SUPPORTED_LOCALES);
+}
+
 function applyDocumentLocale(lng: string) {
   document.documentElement.lang = lng;
   document.documentElement.dir = i18n.dir(lng);
@@ -39,7 +41,7 @@ i18n.on("languageChanged", applyDocumentLocale);
 
 void i18n.use(initReactI18next).init({
   resources,
-  lng: resolveLocale({ browser: navigator.languages }, SUPPORTED_LOCALES),
+  lng: browserLocale(),
   fallbackLng: "en",
   supportedLngs: [...SUPPORTED_LOCALES],
   // React escapes rendered text already.

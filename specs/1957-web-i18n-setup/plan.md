@@ -21,6 +21,7 @@ Conventions touched: CONV-FE-07 (pure modules with `.ts` relative imports and `n
 - `apps/web/package.json`, `apps/web/package-lock.json` — two dependencies.
 - `apps/web/src/i18n/index.ts`, `resolve.ts`, `resolve.test.ts`, `pseudo.ts`, `pseudo.test.ts`, `LocaleSync.tsx`, `locales/en/common.json` (new).
 - `apps/web/src/main.tsx`, `apps/web/src/App.tsx`, `apps/web/src/types.ts`, `apps/web/src/pages/NotFoundPage.tsx`.
+- `apps/web/src/contexts/WorkspaceContext.tsx` — `default_locale` joins the fields that refresh the selected workspace, so a changed default applies without a switch.
 - `apps/web/e2e/fixtures.ts`, `apps/web/e2e/i18n.spec.ts` (new).
 - `docs/architecture/CONVENTIONS.md`.
 
@@ -30,6 +31,7 @@ Conventions touched: CONV-FE-07 (pure modules with `.ts` relative imports and `n
 - AC-2: `e2e/i18n.spec.ts` switches workspace and asserts `lang` changes while a `window` marker set before the switch survives (no reload).
 - AC-3: `e2e/fixtures.ts` missing-key fixture; proved by temporarily pointing a `t()` call at a missing key and seeing `routing.spec.ts` fail with the logged key, then reverting.
 - AC-4: `e2e/i18n.spec.ts` asserts `lang`/`dir` for `en` and `en-XA`.
+- Sign-out: `e2e/i18n.spec.ts` asserts `lang` returns to the browser language on `/login`.
 - Unit: `resolve.test.ts` (each fallback step, base-language match), `pseudo.test.ts` (accents, length, placeholders).
 - Baseline: `e2e/i18n.spec.ts` fails on `origin/dev`.
 

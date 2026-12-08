@@ -72,6 +72,21 @@ test.describe("i18n", () => {
     );
   });
 
+  test("signing out drops the user's locale", async ({ page }) => {
+    await mockApi(page, {
+      signedIn: true,
+      identity: { ...IDENTITY, profile: { ...IDENTITY.profile!, locale: "en-XA" } },
+    });
+    await page.goto("/");
+    await expect(html(page)).toHaveAttribute("lang", "en-XA");
+
+    await page.getByRole("button", { name: /e2e@example\.com/ }).click();
+    await page.getByRole("menuitem", { name: "Logout" }).click();
+
+    await expect.poll(() => new URL(page.url()).pathname).toBe("/login");
+    await expect(html(page)).toHaveAttribute("lang", "en");
+  });
+
   test.describe("browser language", () => {
     test.use({ locale: "en-XA" });
 
