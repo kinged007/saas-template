@@ -197,7 +197,7 @@ async def test_workflow_registry_wiring(app_client):
     }
     durable = [s for s in ALL if s not in TRANSIENT_SUBJECTS]
     assert all(registry.handler_names(s) for s in durable)
-    assert registry.durable_subjects == sorted(set(durable))
+    assert {s for s in registry.subjects if s not in TRANSIENT_SUBJECTS} == set(durable)
     await registry.wire()
     await registry.start()
     await registry.stop()

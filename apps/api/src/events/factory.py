@@ -62,14 +62,6 @@ class WorkflowRegistry:
     def subjects(self) -> list[str]:
         return list(self._entries)
 
-    @property
-    def durable_subjects(self) -> list[str]:
-        return sorted(
-            subject
-            for subject, handlers in self._entries.items()
-            if any(not fanout for _, fanout in handlers.values())
-        )
-
     def handler_names(self, subject: str) -> list[str]:
         return list(self._entries.get(subject, {}))
 
