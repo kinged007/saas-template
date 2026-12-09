@@ -60,7 +60,7 @@ Resolve them by ownership:
   side. This command does it for every conflicted file outside `TEMPLATE_PATHS`:
   ```bash
   excludes=()
-  while IFS= read -r p; do
+  while IFS= read -r p || [ -n "$p" ]; do
     case "$p" in ''|\#*) continue;; esac
     excludes+=(":(exclude)$p")
   done < TEMPLATE_PATHS
