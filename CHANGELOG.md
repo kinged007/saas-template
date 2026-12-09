@@ -84,7 +84,7 @@ action is marked "Action" below.
   own page (#1972). Action: add `import "./workspaceSettings";` to
   `apps/web/src/project/index.ts` once; see `docs/UPGRADING.md` section 4.
 
-- Databases migrated at `v0.2.0` upgrade with `make api-migrate` alone. #1931
+- Databases migrated at `v0.2.0` upgrade with `make api-migrate` alone (#1974). #1931
   moved the `demo_widgets` migration off the template branch, so the revision
   `20261122221005` that a `v0.2.0` database records no longer existed. The
   template branch keeps it as a no-op revision
