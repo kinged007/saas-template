@@ -17,7 +17,7 @@ The self-test `bash scripts/check-template-paths.test.sh` was run on the branch 
 None. No interfaces, schemas, config or dependencies change.
 
 ## Test plan
-- AC-1: `git grep -n "kinged007/sproutkit"` returns nothing.
+- AC-1: `git grep -n "kinged007/sproutkit" -- . ':!specs/1968-template-url-fix'` returns nothing.
 - AC-2: `git ls-remote --tags https://github.com/kinged007/saas-template.git` succeeds (the guide's URL as written); `git clone --branch <tag>` of the newest tag is the full check.
 - AC-3, AC-4, AC-5: inspect the job: the slug appears in the `continue-on-error` expression and the case pattern; the derived-project branch adds the remote at the corrected URL. Parse the workflow with a YAML loader to confirm it stays valid.
 - AC-6: read the section 6 table; no row or sentence mentions a redirect or a rename of the repository.

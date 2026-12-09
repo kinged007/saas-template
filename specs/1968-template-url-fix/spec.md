@@ -28,7 +28,7 @@ A reader of the migration section is not told that the repository slug changed o
 - **FR-006**: No tracked file MUST reference `kinged007/sproutkit` as a URL or repository slug.
 
 ## Acceptance Criteria
-- **AC-1**: A search of all tracked files for `kinged007/sproutkit` returns no match. (covers FR-001, FR-006)
+- **AC-1**: A search of all tracked files except `specs/1968-template-url-fix` (which names the old slug) for `kinged007/sproutkit` returns no match. (covers FR-001, FR-006)
 - **AC-2**: The clone, remote-add and fetch commands in the upgrade guide name `https://github.com/kinged007/saas-template.git` and succeed when run as written. (covers FR-001)
 - **AC-3**: In the template-paths job, the template repository is recognised by the slug `kinged007/saas-template` in both the failure-tolerance setting and the origin check, so the self-test branch runs there. (covers FR-002)
 - **AC-4**: In the template repository the template-paths job is not marked as allowed to fail, so a failing `scripts/check-template-paths.test.sh` fails the workflow. (covers FR-003)
