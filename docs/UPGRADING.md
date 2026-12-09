@@ -111,6 +111,11 @@ Then review before you merge to your main branch:
    state, not a conflict. Do not merge the branches into one linear history:
    the merged revision is a single head carrying both labels, which fails
    `db-check` check 1 below; see `docs/MIGRATIONS.md`.
+5. A `v0.2.0` database upgrades with `make api-migrate` alone; the template keeps
+   the no-op revision `20261122221005` for it (`docs/MIGRATIONS.md`, "The v0.2.0
+   bridge revision"). Only a database created from untagged `dev` after #1931
+   records `20261201125644`; run `cd apps/api && uv run alembic stamp --purge heads`
+   once if it has the `demo_widgets` table.
 
 ## 3. Verify
 

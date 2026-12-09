@@ -62,6 +62,21 @@ database that already applied the merge, run `alembic stamp heads` so its
 `alembic_version` no longer references the deleted revision, then confirm
 `alembic heads` reports the `template` and `project` heads again.
 
+### The v0.2.0 bridge revision
+
+`v0.2.0` databases record the template revision `20261122221005` in
+`alembic_version`. The `demo_widgets` table now belongs to the project branch
+root (`20261120132303`), so `alembic/versions/20261122221005_demo_widgets_bridge.py`
+is an empty revision that only keeps that id resolvable. A `v0.2.0` database and
+a project migration chained on the root upgrade with `alembic upgrade heads` and
+no manual step. Remove the bridge only together with a release squash (see
+below); `v0.2.0` databases then follow that release's stamp procedure.
+
+A database created from untagged `dev` after #1931 records `20261201125644`,
+which no longer exists. Run `alembic stamp --purge heads` once (plain
+`stamp heads` fails on the unknown revision), only if the database has the
+`demo_widgets` table.
+
 ## Checks
 
 ```bash

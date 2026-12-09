@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Databases migrated at `v0.2.0` upgrade with `make api-migrate` alone. #1931
+  moved the `demo_widgets` migration off the template branch, so the revision
+  `20261122221005` that a `v0.2.0` database records no longer existed. The
+  template branch keeps it as a no-op revision
+  (`apps/api/alembic/versions/20261122221005_demo_widgets_bridge.py`), and the
+  `demo_widgets` table is created by the project branch root. A project
+  migration chained on `20261120132303` keeps working with no edit.
+- The project-owned file
+  `apps/api/alembic/project_versions/20261120132303_project_branch_root.py` now
+  creates `demo_widgets`, and `20261201125644_demo_widgets.py` is deleted. The
+  path check (`scripts/check-template-paths.sh`) skips project-owned files, so
+  review this file in the update diff. An adopter who left the root unchanged
+  merges it cleanly.
+- A database created from untagged `dev` after #1931 records `20261201125644`.
+  No release carries that revision. Run
+  `cd apps/api && uv run alembic stamp --purge heads` once, then
+  `make api-migrate`. Plain `alembic stamp heads` fails on the unknown revision.
+  Do this only if the database has the `demo_widgets` table.
+
 ## [0.2.0] - 2026-12-01
 
 Second template release. It carries the seven update-path slices
