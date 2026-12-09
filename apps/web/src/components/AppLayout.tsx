@@ -63,6 +63,7 @@ import { NotificationCenter } from "./NotificationCenter";
 import { PendingInvitationsBadge } from "./PendingInvitations";
 import { projectMenuItems } from "../project";
 import { cn } from "@/lib/utils";
+import { resolveAppName } from "@/lib/appName";
 import type { Identity } from "../types";
 import { getDisplayName } from "../types";
 
@@ -384,12 +385,12 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
           <div className="flex items-center gap-2 px-2 py-1 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:gap-0 group-data-[collapsible=icon]:px-0">
             <img
               src="/sproutkit-logo.svg"
-              alt="SproutKit"
+              alt={resolveAppName(import.meta.env?.VITE_APP_NAME)}
               className="mx-auto w-[70%] shrink-0 group-data-[collapsible=icon]:hidden"
             />
             <img
               src="/sproutkit-icon.svg"
-              alt="SproutKit"
+              alt={resolveAppName(import.meta.env?.VITE_APP_NAME)}
               className="hidden w-auto max-w-8 shrink-0 group-data-[collapsible=icon]:block"
             />
           </div>

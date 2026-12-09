@@ -29,6 +29,11 @@ class Settings(BaseSettings):
     # dir; startup is instant (no postgres boot). Explicit DATABASE_URL wins.
     use_sqlite: bool = False
 
+    @field_validator("app_name", mode="after")
+    @classmethod
+    def _blank_app_name_is_default(cls, v: str) -> str:
+        return v.strip() or "sproutkit-api"
+
     @field_validator("use_sqlite", mode="before")
     @classmethod
     def _blank_string_is_unset(cls, v):
