@@ -97,7 +97,8 @@ Then review before you merge to your main branch:
    `bash scripts/check-template-paths.sh <previous-tag> <tag>`
    (skips the project-owned paths in `TEMPLATE_PATHS`:
    `apps/*/src/project/**`, `apps/api/alembic/project_versions/**`,
-   `apps/api/tests/project/**`, `.env`, `.template-version`).
+   `apps/api/tests/project/**`, `apps/web/e2e/project/**`, `docs/project/**`,
+   `.env`, `.template-version`).
    Then verify loudly with the four commands in §3 before merging.
 3. Renames are announced in the release-note line (a silent rename breaks
    imports with exit 0 — see `docs/product/UPDATE-PATH.md` §3). If the notes
