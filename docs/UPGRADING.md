@@ -195,9 +195,9 @@ pass the two project commits explicitly as above.
 
 ## 6. One-time migration: `saas-template` → `sproutkit` names
 
-The rebrand release (`v0.3.0`) renames every identifier that encoded the old product
-name. There is no code migration: merge the release tag as in §2, then apply
-the moves below once. Nothing is renamed silently — this table is the
+The rebrand release (`v0.3.0`) renames every identifier that encoded the old
+product name. There is no code migration: merge the release tag as in §2, then
+apply the moves below once. Nothing is renamed silently — this table is the
 complete list.
 
 | Old | New | What moves |
@@ -224,15 +224,18 @@ this section, starts with its existing local data and sessions intact.
 Merge the tag as in §2, then do these once, in this order. Each item names the
 changelog entry it comes from (`CHANGELOG.md`, `[0.3.0]`).
 
-1. Apply the one-time moves in §6 (SproutKit rename): data directory, config
-   file, database and role, Compose volumes, Helm chart. Drain and delete the
-   old NATS stream before the first start of the new API build.
-2. Run `make api-install` and `make web-install` (renamed packages, Python 3.12
+1. Drain and delete the old NATS stream first, as in the NATS row of §6 (steps 1
+   to 4): keep the old API build running and out of traffic until every
+   consumer is drained, then stop it and delete the stream.
+2. Apply the other one-time moves in §6 (SproutKit rename): data directory,
+   config file, database and role, Compose volumes, Helm chart.
+3. Run `make api-install` and `make web-install` (renamed packages, Python 3.12
    pin in `apps/api/.python-version`, Node 24 in `.nvmrc`).
-3. Add `import "./workspaceSettings";` to `apps/web/src/project/index.ts` if you
+4. Add `import "./workspaceSettings";` to `apps/web/src/project/index.ts` if you
    register workspace settings tabs (§4).
-4. Upgrade the database with `make api-migrate`, then check it with
+5. Upgrade the database with `make api-migrate`, then check it with
    `make db-check` (§2 item 5 covers the `v0.2.0` bridge revision).
-5. Put your own web e2e specs and docs in `apps/web/e2e/project/` and
+6. Put your own web e2e specs and docs in `apps/web/e2e/project/` and
    `docs/project/`; the template no longer touches them.
-6. Run the four commands in §3.
+7. Run the four commands in §3.
+8. Deploy the new build. It creates the `SPROUTKIT` stream on its first start.

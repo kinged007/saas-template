@@ -10,8 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.3.0] - 2026-12-09
 
 Third template release. A project seeded from `v0.2.0` takes this tag by
-following `docs/UPGRADING.md` (section 2, then sections 6 and 7). Each adopter
-action is marked "Action" below.
+following `docs/UPGRADING.md` section 2 and then section 7, which includes the
+section 6 steps. Each adopter action is marked "Action" below.
 
 ### Added
 
@@ -34,8 +34,8 @@ action is marked "Action" below.
 ### Changed
 
 - The template is rebranded from `saas-template` to SproutKit (#1911, #1938).
-  Action: after merging the tag, apply the one-time moves in
-  `docs/UPGRADING.md` section 6. The app reads and writes only the new names, so
+  Action: follow `docs/UPGRADING.md` section 7, which includes the
+  one-time moves of section 6. The app reads and writes only the new names, so
   local data looks missing until it is moved:
   - Embedded Postgres data `~/.local/share/saas-template/pgdata` moves to
     `~/.local/share/sproutkit/pgdata`; the config file
@@ -83,7 +83,6 @@ action is marked "Action" below.
 - Workspace settings tabs added with `workspaceSettings.register()` open their
   own page (#1972). Action: add `import "./workspaceSettings";` to
   `apps/web/src/project/index.ts` once; see `docs/UPGRADING.md` section 4.
-
 - Databases migrated at `v0.2.0` upgrade with `make api-migrate` alone (#1974). #1931
   moved the `demo_widgets` migration off the template branch, so the revision
   `20261122221005` that a `v0.2.0` database records no longer existed. The
