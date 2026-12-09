@@ -82,22 +82,19 @@ async def nats_url() -> str:
 
 @pytest.fixture
 async def clean_stream(nats_url: str) -> None:
-    """Wipe the stream and its consumers so tests see a clean slate."""
+    """Recreate the stream so tests see no leftover subjects, consumers or messages."""
     nc = await nats.connect(nats_url, connect_timeout=2.0)
     js = nc.jetstream()
     try:
-        await js.stream_info(STREAM_NAME)
+        await js.delete_stream(STREAM_NAME)
     except Exception:
-        await js.add_stream(
-            name=STREAM_NAME,
-            subjects=STREAM_SUBJECTS,
-            retention="limits",
-            max_age=STREAM_MAX_AGE_SECONDS,
-        )
-    consumers = await js.consumers_info(STREAM_NAME)
-    for consumer in consumers:
-        await js.delete_consumer(STREAM_NAME, consumer.name)
-    await js.purge_stream(STREAM_NAME)
+        pass
+    await js.add_stream(
+        name=STREAM_NAME,
+        subjects=STREAM_SUBJECTS,
+        retention="limits",
+        max_age=STREAM_MAX_AGE_SECONDS,
+    )
     await nc.close()
 
 
@@ -406,6 +403,33 @@ async def test_two_handlers_on_one_subject_each_receive_once(nats_url: str, clea
         assert len(first) == 1 and len(second) == 1
     finally:
         await registry.stop()
+
+
+async def test_two_replicas_share_a_consumer_and_handle_each_event_once(
+    nats_url: str, clean_stream: None
+):
+    handled: dict[str, list] = {"a": [], "b": []}
+    buses = []
+    for replica in handled:
+        instance = NatsEventBus(nats_url)
+        registry = WorkflowRegistry(instance)
+
+        async def on_created(payload, metadata, replica=replica):
+            handled[replica].append(payload["n"])
+
+        registry.register(Subjects.WORKSPACE_CREATED, on_created, name="on_created")
+        await registry.wire()
+        await registry.start()
+        buses.append((registry, instance))
+    try:
+        for n in range(20):
+            await buses[0][1].publish(Subjects.WORKSPACE_CREATED, {"n": n})
+        assert await _wait_for(lambda: len(handled["a"]) + len(handled["b"]) >= 20)
+        await asyncio.sleep(0.3)
+        assert sorted(handled["a"] + handled["b"]) == list(range(20))
+    finally:
+        for registry, _ in buses:
+            await registry.stop()
 
 
 async def test_failing_handler_is_redelivered_without_rerunning_the_other(

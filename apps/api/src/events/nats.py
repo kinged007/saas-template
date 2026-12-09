@@ -242,9 +242,11 @@ class NatsEventBus(EventBus):
                 ) from exc
         policy = DeliverPolicy.ALL if self._stream_created else DeliverPolicy.NEW
         try:
+            durable = consumer_name(subject, name)
             sub = await js.subscribe(
                 subject,
-                durable=consumer_name(subject, name),
+                queue=durable,
+                durable=durable,
                 stream=STREAM_NAME,
                 manual_ack=True,
                 config=ConsumerConfig(
@@ -306,14 +308,15 @@ class NatsEventBus(EventBus):
                 )
             stored = set(info.config.subjects)
             wanted = _minimal(stored | needed)
-            self._stream_subjects = set(wanted)
             if set(wanted) == stored:
+                self._stream_subjects = stored
                 return
             try:
                 await js.update_stream(info.config, subjects=wanted)
             except Exception as exc:
                 last_error = exc
                 continue
+            self._stream_subjects = set(wanted)
             logger.info("reconciled stream %s subjects", STREAM_NAME)
             return
         raise await self._stream_error(needed, last_error)
