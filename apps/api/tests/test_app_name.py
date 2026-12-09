@@ -18,3 +18,9 @@ async def test_app_name_env_changes_service_name(app_client, monkeypatch):
     for path in ("/", "/api/v1/healthz"):
         resp = await app_client.get(path)
         assert resp.json()["service"] == "acme-api"
+
+
+def test_blank_app_name_falls_back_to_default(monkeypatch):
+    for blank in ("", "   "):
+        monkeypatch.setenv("APP_NAME", blank)
+        assert Settings().app_name == "sproutkit-api"
