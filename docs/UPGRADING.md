@@ -52,6 +52,25 @@ no history yet, so add the one-time flag
 `git merge --allow-unrelated-histories vX.Y.Z`. Every later sync is a plain
 merge, because the first sync joined the histories.
 
+The first sync reports an add/add conflict for every file that exists on both
+sides with different content (113 for a `v0.1.0` seed merged with `v0.2.0`).
+Resolve them by ownership:
+
+- Paths not listed in `TEMPLATE_PATHS` are template-owned. Take the template
+  side. This command does it for every conflicted file outside `TEMPLATE_PATHS`:
+  ```bash
+  excludes=()
+  while IFS= read -r p || [ -n "$p" ]; do
+    case "$p" in ''|\#*) continue;; esac
+    excludes+=(":(exclude)$p")
+  done < TEMPLATE_PATHS
+  git diff --name-only --diff-filter=U -z -- . "${excludes[@]}" |
+    xargs -0 -r sh -c 'git checkout --theirs -- "$@" && git add -- "$@"' _
+  ```
+- Paths listed in `TEMPLATE_PATHS` are project-owned. The command leaves them
+  conflicted. List them with `git diff --name-only --diff-filter=U`, resolve
+  each by hand keeping your content, then `git add` it and commit the merge.
+
 Record the tag you just merged — `.template-version` is project-owned
 (`TEMPLATE_PATHS`), so template releases never move it and the file only
 advances when you advance it:
