@@ -25,8 +25,10 @@
  * to running unguarded, exactly as before.
  */
 
+import { refreshLockName } from "../lib/appName.ts";
+
 // `import.meta.env` is undefined under `node --test`.
-const REFRESH_LOCK = `${(import.meta.env?.VITE_APP_NAME ?? "app").toLowerCase()}:auth-refresh`;
+const REFRESH_LOCK = refreshLockName(import.meta.env?.VITE_APP_NAME);
 
 export function hasRefreshLock(): boolean {
   return typeof navigator !== "undefined" && typeof navigator.locks?.request === "function";
