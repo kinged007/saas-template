@@ -37,7 +37,7 @@ link to the project branch (collapses branches, fails db-check check 1); a
 documented `alembic stamp` step (violates the owner Decision: no manual step).
 
 Database trial for AC-1: a `v0.2.0` database upgraded on the trial layout ended at
-`20261122221005` and `20261130000000`, with the table untouched.
+`20261122221005` and `20261120132303` (plus a throwaway project migration in the chained case), with the table untouched.
 
 ## Files to change
 
@@ -134,6 +134,6 @@ Docs (AC-6, AC-7) are checked by reading `CHANGELOG.md` `[Unreleased]` and the n
 
 ## Rollback
 
-Revert the commit. Databases upgraded with the fix record `20261122221005` and
-`20261120132303`, which `v0.2.0` also records, so they remain valid on `v0.2.0`.
-Downgrading the root drops `demo_widgets`; the bridge downgrade is a no-op.
+Fix forward only. A revert removes `20261122221005` again and breaks every
+database migrated with the fix, and a fresh database would create `demo_widgets`
+twice. Once any database has migrated, keep the bridge file and the root body.
