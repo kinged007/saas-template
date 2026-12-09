@@ -15,7 +15,7 @@ produces 9–11 add/add conflicts on an unchanged tree only ten commits later
 2. Create your project at exactly that tag. Clone the tag and drop the template
    history, then commit:
    ```bash
-   git clone --branch vX.Y.Z https://github.com/kinged007/sproutkit.git myapp
+   git clone --branch vX.Y.Z https://github.com/kinged007/saas-template.git myapp
    cd myapp && rm -rf .git
    git init && git add -A && git commit -m "seed from template vX.Y.Z (<sha>)"
    ```
@@ -27,7 +27,7 @@ produces 9–11 add/add conflicts on an unchanged tree only ten commits later
    path-check script in §2 starts from your seed.
 3. Link the template history, read-only — never push to it:
    ```bash
-   git remote add template https://github.com/kinged007/sproutkit.git
+   git remote add template https://github.com/kinged007/saas-template.git
    git remote set-url --push template no-push
    git fetch template --tags
    ```
@@ -149,7 +149,7 @@ example a monorepo with the template in `app/`), import and update it with
 `git subtree` under a prefix instead of the root merge in §2:
 
 ```bash
-git remote add template https://github.com/kinged007/sproutkit.git
+git remote add template https://github.com/kinged007/saas-template.git
 git remote set-url --push template no-push
 git fetch template --tags
 git subtree add --prefix=app vX.Y.Z --squash
@@ -200,7 +200,6 @@ complete list.
 | Web lock key `saas-template:auth-refresh` | `sproutkit:auth-refresh` | No action: lock names are ephemeral |
 | TOTP issuer `SaaS Template API` | `SproutKit API` | No action: the issuer is display-only; existing enrollments keep working |
 | Helm chart `infra/helm/saas-template`, release/secret names | `infra/helm/sproutkit` | Selectors (`app.kubernetes.io/name`) are immutable, so delete the old workloads first with `kubectl delete deployment <release>-saas-template-api <release>-saas-template-web <release>-saas-template-nats && kubectl delete statefulset <release>-saas-template-postgres` (PVCs created from the StatefulSet `volumeClaimTemplates` are kept), wait until the old pods are gone (`kubectl wait --for=delete pod -l app.kubernetes.io/name=saas-template` or check `kubectl get pods`) so no old pod keeps the `ReadWriteOnce` Postgres PVC attached, then `helm upgrade` pointed at the new chart path (the app is down between the delete and the end of the upgrade); to keep the existing Postgres PVC on the same release, set `fullnameOverride` to the old fullname (`<release>-saas-template`) so the `data-<fullname>-postgres-0` claim is reused — otherwise the renamed StatefulSet provisions a fresh empty claim and the old data stays orphaned on the previous PVC; a reused PVC still owns role/database `saas_template` (Postgres skips initdb on an existing `PGDATA`), so start only Postgres, then rename the role and database to `sproutkit` before the API starts (or keep `saas_template` in `databaseUrl`) |
-| `github.com/kinged007/saas-template` (clone URL, template remote) | `github.com/kinged007/sproutkit` | `git remote set-url template <new-url>`; GitHub redirects the old slug |
 
 Keep using the old config path, data directory or database name and the app
 still starts, but on the new names: the app reads and writes only the new

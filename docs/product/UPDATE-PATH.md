@@ -148,7 +148,7 @@ cd sproutkit && git fetch origin main
 git rev-parse origin/main                    # e435891de18460e0a48a3da8478918d71dd777c8
 
 # §1 visibility and template flag
-gh api repos/kinged007/sproutkit --jq '{is_template,private}'
+gh api repos/kinged007/saas-template --jq '{is_template,private}'
 
 # §2 unlinked project: 11 conflicts with zero edits
 git archive <commit-10-before-main> | tar -x -C /tmp/user && cd /tmp/user

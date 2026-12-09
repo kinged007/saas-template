@@ -21,8 +21,7 @@ removed.
 The logo is vendored into the repo under the new name (README logo, web
 logo, favicon). No hotlink to the issue attachment. The GitHub repository
 slug rename itself is a maintainer action in GitHub settings; the code
-references the new slug (`kinged007/sproutkit`, GitHub redirects the old
-one).
+keeps the existing slug `kinged007/saas-template`.
 
 ## User stories
 
