@@ -141,6 +141,13 @@ and what adopters must do:
 - `WorkflowRegistry.register` (`apps/api/src/events/factory.py`),
 - `EventBus` (`apps/api/src/events/bus.py`).
 
+The web workspace settings registry is called from `apps/web/src/project/workspaceSettings.ts`,
+which `src/project/index.ts` imports for its side effect. `apps/*/src/project/**` is
+project-owned, so a template update does not touch your copy of either file. An
+existing project adds the file and the line `import "./workspaceSettings";` to its own
+`apps/web/src/project/index.ts` once, to use `workspaceSettings.register()`. The change is
+additive; projects that do not register a tab need no action.
+
 ## 5. Importing and updating as a subtree (monorepo prefix)
 
 When the template lives under a subdirectory of a larger repository (for
