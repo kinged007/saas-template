@@ -6,7 +6,7 @@
 - [x] CHK004 Is the behaviour for an empty list and an unresolvable tag defined (AC-6)?
 - [x] CHK005 Is cleanup defined for success and failure paths (AC-7)?
 - [x] CHK006 Is the derived-repository gate defined and consistent with the `template-paths` precedent (AC-10)?
-- [x] CHK007 Does the plan avoid duplicating the existing `db-check` job (it calls `make db-check` for the upgraded state only)?
+- [x] CHK007 Does the plan avoid duplicating the existing `db-check` job (it runs `make db-check` once per job, and `alembic check` per tag against the upgraded database)?
 - [x] CHK008 Is each file named in the plan confirmed to exist or marked new?
 - [x] CHK009 Does the plan change no migration, no `make api-migrate` and no `make db-check` (spec Out of Scope)?
 - [x] CHK010 Are the seeded tables confirmed present in every listed tag, and is the risk of a later drop stated?

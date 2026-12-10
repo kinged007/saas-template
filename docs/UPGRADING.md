@@ -117,6 +117,13 @@ Then review before you merge to your main branch:
    records `20261201125644`; run `cd apps/api && uv run alembic stamp --purge heads`
    once if it has the `demo_widgets` table.
 
+### Releasing the template
+
+Maintainers: when cutting a release tag, append the new tag to
+`scripts/upgrade-tags.txt`. CI job `upgrade-check` (`make upgrade-check`)
+upgrades each listed tag to the current tree, so a tag missing from the list
+is not tested.
+
 ## 3. Verify
 
 Run all four before merging `template-sync/vX.Y.Z` into your main branch.

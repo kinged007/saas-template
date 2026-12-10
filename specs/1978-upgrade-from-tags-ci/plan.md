@@ -14,14 +14,14 @@ For each tag the script:
 3. Uses a fresh scratch `EMBEDDED_DB_DIR`, runs `alembic upgrade heads` from the old tree, then seeds one row into `workspaces` (template table) and one into `demo_widgets` (project table, created by the project root of both tags) with a short Python snippet through the API's own settings URL and asyncpg.
 4. Reads the tag's project head from `alembic heads` in the old tree (the line labelled `(project)`) and writes a no-op project migration chained on it into the current `apps/api/alembic/project_versions/`. A `trap` removes the file on every exit.
 5. Runs `make api-migrate` from the current tree.
-6. Asserts: the chained revision is in `alembic_version`; `alembic heads` in the current tree reports one `(template)` and one `(project)` head; both seeded rows read back with the seeded values.
-7. Removes the chained migration and runs `make db-check` (its own scratch DB, as today), so the check sees the unmodified tree. The scratch DB of the tag is removed by the trap.
+6. Asserts: `alembic check` reports no drift on the upgraded database; the chained revision is in `alembic_version`; `alembic heads` in the current tree reports one `(template)` and one `(project)` head; both seeded rows read back with the seeded values.
+7. Removes the chained migration. `alembic check` has already run against the upgraded database (step 6). After the last tag the script runs `make db-check` once on the unmodified tree (its own scratch DB).
 
 A failure on one tag is recorded and the loop continues; the script exits non-zero at the end and prints which tags failed.
 
 `scripts/upgrade-check.test.sh` runs the real script with `UPGRADE_TAGS_FILE` pointing at an empty list and at a list with an unresolvable tag, and asserts it exits non-zero with the tag named, before any database starts. It follows `scripts/db-check.test.sh`.
 
-CI: a job `upgrade-check` in `ci.yml` with `if: github.repository == 'kinged007/saas-template'`, a checkout with `fetch-depth: 0` and `fetch-tags: true` (as `template-paths`), `setup-uv`, `uv sync --extra dev`, the self-test, then `make upgrade-check`.
+CI: a job `upgrade-check` in `ci.yml` with `if: github.repository == 'kinged007/saas-template'`, `timeout-minutes: 20`, a checkout with `fetch-depth: 0` and `fetch-tags: true` (as `template-paths`), `setup-uv`, `uv sync --extra dev`, the self-test, then `make upgrade-check`.
 
 ## Files to change
 
@@ -51,7 +51,7 @@ Tests first, per AC:
 ## Risks
 
 - Seeding assumes `workspaces` and `demo_widgets` in every listed tag. A later release that drops `demo_widgets` fails the job until the seed row moves to a table that exists in all tags. The spec treats this as a failure to fix, not a skip.
-- The old tree runs with the current dependencies. A tag whose `env.py` imports something removed from the current environment fails; that is a real upgrade-path signal but can also be a tooling false positive. The failure message prints the tag and the alembic output.
+- The old tree runs with the current dependencies. A tag whose `env.py` imports something removed from the current environment fails; that is a real upgrade-path signal but can also be a tooling false positive. Failure messages name the tag and the phase (`building old database` or `upgrade to HEAD`) and print the alembic output; the script blanks `DATABASE_URL` and `USE_SQLITE` so local settings cannot redirect it.
 - Wall time: one embedded Postgres start and two migrations per tag. Two tags is acceptable for CI; the list grows by one per release.
 - `fetch-tags` in CI must provide the tags; a shallow checkout without them fails with the tag named (AC-6), which is the intended behaviour.
 
