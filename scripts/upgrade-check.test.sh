@@ -37,3 +37,15 @@ grep -q 'tag v99.99.99 does not resolve' <<<"$out" || fail "tag not named: $out"
 grep -q 'stub uv called' <<<"$out" && fail "database toolchain started before validation"
 
 echo "PASS: upgrade-check tag validation"
+
+# A uv warning on stderr (VIRTUAL_ENV set, as on CI runners) must not reach the captured heads.
+cat > "$TMP/bin/uv" <<'STUB'
+#!/usr/bin/env bash
+echo "warning: VIRTUAL_ENV=$VIRTUAL_ENV does not match the project environment path .venv and will be ignored" >&2
+printf '20261122221005 (template) (head)\n20991231000000 (project) (head)\n'
+STUB
+eval "$(grep '^current_heads()' "$CHECK")"
+API="$TMP"
+heads="$(VIRTUAL_ENV=/nonexistent/venv PATH="$TMP/bin:$PATH" current_heads)"
+[ "$(grep -c . <<<"$heads")" -eq 2 ] || fail "stderr warning leaked into heads: $heads"
+echo "PASS: upgrade-check heads capture ignores uv stderr"

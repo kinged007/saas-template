@@ -119,6 +119,9 @@ quiet() { # <log> <command...>
   "$@" >"$log" 2>&1 || { cat "$log"; return 1; }
 }
 
+# stderr is dropped: uv warns there when VIRTUAL_ENV differs from the project environment.
+current_heads() { (cd "$API" && uv run alembic heads 2>/dev/null); }
+
 check_tag() { # <tag>
   local tag="$1" dir="$WORK/$1" log="$WORK/$1.log" old_env head_old
   mkdir -p "$dir/old"
@@ -138,7 +141,7 @@ check_tag() { # <tag>
   quiet "$log" make -C "$REPO" api-migrate || { echo "FAIL $tag: upgrade to HEAD"; return 1; }
 
   local heads
-  heads="$(cd "$API" && uv run alembic heads 2>&1)"
+  heads="$(current_heads)"
   if [ "$(grep -cF '(template)' <<<"$heads")" -ne 1 ] || [ "$(grep -cF '(project)' <<<"$heads")" -ne 1 ] \
     || [ "$(grep -c . <<<"$heads")" -ne 2 ]; then
     echo "FAIL $tag: upgrade to HEAD (expected one template head and one project head, found:)"
