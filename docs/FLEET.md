@@ -102,6 +102,7 @@ repository. The fleet workflows and fleet jobs run only when the repository vari
 | `api-lint` | `ruff check` and `ruff format --check` in `apps/api` | Generic | Copy the job. |
 | `api-test` | `pytest` in `apps/api` | Generic | Copy the job. |
 | `db-check` | `make db-check` (migration heads and model drift) | Generic | Copy the job and `scripts/db-check.sh`. |
+| `upgrade-check` | `make upgrade-check`: upgrades each tag in `scripts/upgrade-tags.txt` to the current tree and checks data, heads and schema drift. Runs only in the template repository. | Fleet | Delete the `if:` line. It needs release tags in the repository. |
 | `template-paths` | In a repository created from the template: reports template-owned files changed since the last template sync (advisory). In the template repository: runs the script self-test. | Generic | Copy the job and `scripts/check-template-paths.sh`. The job compares the repository name with the template's name. |
 | `web` (checks `web-build`, `web-test`, `web-e2e`) | One matrix over `npm run build`, `node --test` with a non-zero test count, and `npm run test:e2e` in `apps/web` | Generic | Copy the job. Remove matrix entries you do not need. |
 | `trailing-newline` | Fails when a tracked `*.ts`, `*.tsx`, `*.py`, `*.sh` or `*.md` file has no final newline | Generic | Copy the job. |
