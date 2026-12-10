@@ -31,6 +31,7 @@ are documented in [docs/FLEET.md](../FLEET.md). They run only when the repositor
 | `label-contract` (fleet) | `.agents/` labels match [docs/FLEET.md](../FLEET.md) | `make label-contract` |
 | `release-notes` (fleet) | self-test of `scripts/release-notes.sh` | `bash scripts/release-notes.test.sh` |
 | `source-guard-test` (fleet) | self-test of `scripts/source-guard.sh` | `bash scripts/source-guard.test.sh` |
+| `release-candidate` | self-test of `scripts/release-candidate.sh` | `bash scripts/release-candidate.test.sh` |
 
 `web-build`, `web-test` and `web-e2e` are the three legs of one matrix job named `web`.
 `web-e2e` uploads its Playwright report as an artifact when it fails.

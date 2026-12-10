@@ -250,9 +250,12 @@ There is no rebase before merge. A squash merge applies the PR to the current `d
 gate 3 stops textual conflicts, and `ci` on `dev` catches the rest.
 
 Approval is advisory because a single token identity makes the approval check unable to tell
-the review agent from the build agent. With a separate reviewer identity, pass
-`--enforce-approval` in `merge-queue.yml`. Enforcement of the other rules by GitHub
-(branch protection, rulesets, a machine user) is tracked in issue #1889.
+the review agent from the build agent. Pass `--enforce-approval` in `merge-queue.yml` once
+the reviewer identity differs from the PR author identity; until then the gate stays advisory
+(enforcing under one shared identity would deadlock on self-approval). The host-enforced
+branch model (rulesets `main protection`, `staging protection`, `dev protection`; repo
+settings `allow_rebase_merge=false`, `delete_branch_on_merge=true`) is recorded in
+[Enforcement](#enforcement).
 
 ### Red `dev`
 
@@ -271,8 +274,8 @@ PR is not reopened. The fix is a new PR for the same issue.
 
 | Actor | What it is | Decides | Never |
 |---|---|---|---|
-| Maintainer | the repository owner | `docs/product/DECISIONS.md` items; merges each promotion PR into `main`; tags releases | merges fleet PRs one by one |
-| Planning job | a scheduled run that reads open issues | what is dispatched (admission Gate 0); work-in-progress limits; reverts a change that fails integration review; reports | writes code; merges into `main` |
+| Maintainer | the repository owner | `docs/product/DECISIONS.md` items; merges only the promotion PR into `main`; tags releases | merges fleet PRs one by one |
+| Planning job | a scheduled run that reads open issues | what is dispatched (admission Gate 0); work-in-progress limits; reverts a change that fails integration review; reports | writes code; merges into `main`; approves milestone PRs (the Product loop approves those) |
 | Build agents | triggered by `agent:build` and `agent:spec` | how an admitted issue is implemented | merge anything; push to `dev`, `staging` or `main` |
 | Review agents | triggered by `agent:review` | whether a PR passes `docs/product/ADMISSION.md` Gates 0 to 4 and code review | merge anything |
 | Repair agents | triggered by `agent:ci-fix`, `agent:revise`, `agent:rebase` | the fix for one named problem on one PR | resolve another PR's conflicts |
@@ -282,7 +285,7 @@ PR is not reopened. The fix is a new PR for the same issue.
 The planning job's brief is operator configuration outside this repository. It dispatches an issue that passes Gate 0 with the trigger label and the
 dispatch assignee, and a comment with the gate verdict and acceptance criteria. A PR with no
 commit and no review for 48 hours gets `backlog` and a comment; it is not closed. With 20 or
-more open PRs against `dev`, the planning job dispatches nothing and reports the queue.
+more open PRs against `dev` that do not carry `backlog`, the planning job dispatches nothing and reports the queue.
 
 Build and review follow `.agents/work-on-issues.md` and `.agents/review_pr.md`. The review
 agent approves with a GitHub review event for the head SHA, records the verdict and the SHA in
@@ -348,43 +351,54 @@ afterwards, so the loop never acts twice.
 | Needs rebase | Merge the base into the PR branch (never rebase, never force push), resolve conflicts keeping both sides' intent, run the quality gate, push. | `agent:rebase` |
 | Red checks | Fix the cause, run the quality gate, push. | `agent:ci-fix` |
 | Changes requested | Apply the review findings, run the quality gate, push. | `agent:revise` |
-| Ready to merge | The PR carries `agent:done` from the approval step. Merge it into `dev` with `gh pr merge <n> --squash`, using the subject and body format in [Merge rules](#merge-rules), and close the issues it resolves. The owner merges high-risk PRs only. | `agent:merge` |
+| Ready to merge | The PR carries `agent:done` from the approval step. Merge it into `dev` with `gh pr merge <n> --squash`, using the subject and body format in [Merge rules](#merge-rules), and close the issues it resolves. The owner merges high-risk PRs only. For a PR in an active milestone, the Product loop is the approver and moves it to `agent:merge`; the maintainer merges only the promotion PR into `main`. | `agent:merge` |
 | Merge queue not running | Start it: `gh workflow run merge-queue.yml`. Preview the decisions with `python3 scripts/merge_queue.py --dry-run`. | none |
 | `dev` red and not reverted | `git revert <sha>` with the subject and body format in [Red `dev`](#red-dev), push the revert to `dev`, reopen the issue and add `agent:ci-fix`. | none |
 | Branch guard issue open | Read the diagnosis in the issue. Fix with a new commit that reverts the push. Never force push. Close the issue. | none |
-| Promotion | Merge a `dev` commit into `staging` with a merge commit, then open a PR from `staging` to `main` and merge it with a merge commit. `make release-notes BASE=main HEAD=staging` prints the PR body slices. `make release-candidate` for a local click-through is tracked in issue #1890. | none |
+| Promotion | Merge a `dev` commit into `staging` with a merge commit, then open a PR from `staging` to `main`; the maintainer approves it from a distinct identity (self-approval does not count) and merges it with a merge commit. `make release-notes BASE=main HEAD=staging` prints the PR body slices. `make release-candidate` for a local click-through is tracked in issue #1890. | none |
+| Stale branches | Delete each remote branch with no open PR, never `dev`/`staging`/`main`: list with `gh api repos/{owner}/{repo}/branches --paginate --jq '.[].name'` against `gh pr list --state open --limit 100 --json headRefName`, then `gh api repos/{owner}/{repo}/git/refs/heads/<branch> --method DELETE` per branch. | none |
 
 ## Enforcement
 
-This table lists every rule and where it is enforced. "Detects" means the check fails after
-the fact. Where the repository host supports branch protection, a rule can also be enforced
-there; this repository's workflows do not depend on it.
+This table lists every rule and where it is enforced. Mode is `host-enforced` when the
+host refuses the violating operation (a GitHub ruleset or a required check), and
+`detective-only` when a guard reports after the fact. Verified at setup for issue #1889
+with `gh api` read-backs: the rulesets `main protection`, `staging protection` and
+`dev protection` are `active`, and
+`gh api repos/{owner}/{repo} --jq '[.allow_rebase_merge,.delete_branch_on_merge]'` reads
+`[false,true]`. `branch-guard.yml` stays active as cover for every detective-only rule.
 
-| Rule | Enforced by | How |
-|---|---|---|
-| `dev` takes only single-parent commits with one valid `Area:` line and one `Release-note:` line, or `revert:` commits | `branch-guard.yml`, `scripts/branch-guard.sh` | Detects; opens a `needs-human` issue |
-| `staging` takes only merge commits whose second parent is on `dev` | `branch-guard.yml`, `scripts/branch-guard.sh` | Detects |
-| `main` takes only merge commits whose second parent is on `staging` | `branch-guard.yml`, `scripts/branch-guard.sh` | Detects |
-| No force push or branch deletion on `dev`, `staging`, `main` | `branch-guard.yml`, `scripts/branch-guard.sh` | Detects |
-| Only same-repository `staging` merges into `main` | `source-guard.yml`, `scripts/source-guard.sh` | Fails the check, retargets the PR to `dev` |
-| Merge only when `ci` on `dev` is green, base is `dev`, PR is mergeable, checks green, `Area:` valid | `merge-queue.yml`, `scripts/merge_queue.py` gates 1 to 4 and 6 | Prevents the merge |
-| Approval at the PR head | `scripts/merge_queue.py` gate 5 | Advisory; `--enforce-approval` blocks |
-| Squash merge with `Area:` and `Release-note:` in the body | `scripts/merge_queue.py` `build_merge_args` | Prevents other merge methods in the queue |
-| Red `dev` is reverted after one rerun | `scripts/merge_queue.py` `handle_red_dev` | Acts |
-| Issues of a merged PR are closed | `scripts/merge_queue.py` `close_issues` | Acts |
-| Agents do not merge | `.agents/` briefs contain no `gh pr merge` | Convention; check with `grep -rn 'gh pr merge' .agents/` |
-| Agents open PRs with `--base dev` | `.agents/work-on-issues.md` step 8 | Convention |
-| PR body has the `Area:` and `Release-note:` lines | `.github/pull_request_template.md`, merge queue gate 6 | Template; merge queue checks |
-| Every `agent:*` label in `.agents/` is classified here and every cited consumer file uses the label | `scripts/check-label-contract.sh`, `ci.yml` job `label-contract` | Fails the check |
-| Release notes drop reverted changes | `scripts/release-notes.sh`, `scripts/release-notes.test.sh` | Tested |
-| Tracked source and doc files end with a newline | `ci.yml` job `trailing-newline` | Fails the check |
-| Migrations have one head and match the models | `ci.yml` job `db-check` | Fails the check |
+| Rule | Enforced by | Mode | How |
+|---|---|---|---|
+| `main` requires a PR with 1 approving review, merge commits only, and green `source-guard`, `web-e2e`, `api-test` | Ruleset `main protection` | host-enforced | Refuses direct pushes, non-merge methods, and merges without review or with red checks; the required approval comes from the maintainer on a distinct identity (the fleet credential opens the promotion PR, and GitHub does not count self-approval) |
+| `dev` requires a PR, squash merges only, and green `api-test` | Ruleset `dev protection` | host-enforced | Refuses direct pushes and non-squash methods; the fleet identity bypasses the PR requirement for the queue's automated revert |
+| `staging` refuses force push, deletion, and non-fleet updates | Ruleset `staging protection` | host-enforced | Refuses force push and deletion; the `update` rule admits only the fleet identity |
+| No force push or branch deletion on `dev`, `staging`, `main` | Rulesets, plus `branch-guard.yml`, `scripts/branch-guard.sh` | host-enforced, detective cover | Rulesets refuse; the guard opens a `needs-human` issue |
+| Only same-repository `staging` merges into `main` | `source-guard.yml`, `scripts/source-guard.sh`, plus the required `source-guard` check on `main` | host-enforced | Fails the check, retargets the PR to `dev`; the ruleset blocks merging while the check is red |
+| `dev` takes only single-parent commits with one valid `Area:` line and one `Release-note:` line, or `revert:` commits | `branch-guard.yml`, `scripts/branch-guard.sh` | detective-only | Detects; opens a `needs-human` issue. The host cannot check commit-message format |
+| `staging` takes only merge commits whose second parent is on `dev` | `branch-guard.yml`, `scripts/branch-guard.sh` | detective-only | Detects. The host cannot check second-parent lineage |
+| `main` takes only merge commits whose second parent is on `staging` | `branch-guard.yml`, `scripts/branch-guard.sh` | detective-only | Detects. The host cannot check second-parent lineage |
+| Merge only when `ci` on `dev` is green, base is `dev`, PR is mergeable, checks green, `Area:` valid | `merge-queue.yml`, `scripts/merge_queue.py` gates 1 to 4 and 6 | automation | Prevents the merge |
+| Approval at the PR head | `scripts/merge_queue.py` gate 5 | advisory until identities differ | Advisory; `--enforce-approval` blocks once the reviewer identity differs from the PR author |
+| Squash merge with `Area:` and `Release-note:` in the body | `scripts/merge_queue.py` `build_merge_args` | automation | Prevents other merge methods in the queue |
+| Red `dev` is reverted after one rerun | `scripts/merge_queue.py` `handle_red_dev` | automation | Acts |
+| Issues of a merged PR are closed | `scripts/merge_queue.py` `close_issues` | automation | Acts |
+| Agents do not merge | `.agents/` briefs contain no `gh pr merge` | convention | Convention; check with `grep -rn 'gh pr merge' .agents/` |
+| Agents open PRs with `--base dev` | `.agents/work-on-issues.md` step 8 | convention | Convention |
+| PR body has the `Area:` and `Release-note:` lines | `.github/pull_request_template.md`, merge queue gate 6 | template + automation | Template; merge queue checks |
+| Every `agent:*` label in `.agents/` is classified here and every cited consumer file uses the label | `scripts/check-label-contract.sh`, `ci.yml` job `label-contract` | check | Fails the check |
+| Release notes drop reverted changes | `scripts/release-notes.sh`, `scripts/release-notes.test.sh` | tested | Tested |
+| Tracked source and doc files end with a newline | `ci.yml` job `trailing-newline` | check | Fails the check |
+| Migrations have one head and match the models | `ci.yml` job `db-check` | check | Fails the check |
 
 Checks that a person or agent runs from the repository root:
 
 | Check | Command | Expected |
 |---|---|---|
 | Branches exist | `gh api repos/{owner}/{repo}/branches/dev --jq .name` and the same for `staging` | prints the name |
+| Rulesets active | `gh api repos/{owner}/{repo}/rulesets --jq '.[] \| {name, enforcement}'` | `main protection`, `staging protection`, `dev protection`, all `active` |
+| Fleet bypass on `staging`/`dev` only | `for id in $(gh api repos/{owner}/{repo}/rulesets --jq '.[].id'); do gh api repos/{owner}/{repo}/rulesets/$id --jq '{name, bypass_actors}'; done` | `staging protection` bypass `always` for the fleet user, `dev protection` bypass `pull_request`, `main protection` none |
+| No stale branches | `gh api repos/{owner}/{repo}/branches --paginate --jq '.[].name'` compared against `gh pr list --state open --limit 100 --json headRefName` | every non-long-lived branch has an open PR |
 | Rebase merge off, branches deleted on merge | `gh api repos/{owner}/{repo} --jq '[.allow_rebase_merge,.delete_branch_on_merge]'` | `[false,true]` |
 | Secret exists | `gh secret list \| grep -w FLEET_TOKEN` | one line |
 | Variable set | `gh variable list \| grep FLEET_WORKFLOWS` | `true` |
