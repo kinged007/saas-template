@@ -119,7 +119,7 @@ Run the checks locally as described in [CI-CD.md](architecture/CI-CD.md).
 | `scripts/merge_queue.py` | `merge-queue.yml` | Gates and merges one PR per run; handles red `dev`. Standard library only. Test: `scripts/test_merge_queue.py`. |
 | `scripts/branch-guard.sh` | `branch-guard.yml` | Validates a pushed range against the branch model. Test: `scripts/branch-guard.test.sh`. |
 | `scripts/source-guard.sh` | `source-guard.yml` | Decides whether a PR head may target `main`. Test: `scripts/source-guard.test.sh`. |
-| `scripts/release-notes.sh` | `make release-notes BASE= HEAD=` | Prints the release-note slices between two refs, grouped by area. Test: `scripts/release-notes.test.sh`. |
+| `scripts/release-notes.sh` | `make release-notes BASE= HEAD=` | Prints the release-note slices between two refs, grouped by area. Exits 1 before printing when `TEMPLATE_PATHS` gained or lost a pattern in the range and no line added to `CHANGELOG.md` in the range contains that pattern; a blocked promotion is cleared by adding a CHANGELOG line that names each listed pattern. Test: `scripts/release-notes.test.sh`. |
 | `scripts/check-label-contract.sh` | `make label-contract`, `ci.yml` | Checks `.agents/` labels against this page. |
 
 ## Credentials
@@ -388,6 +388,7 @@ with `gh api` read-backs: the rulesets `main protection`, `staging protection` a
 | PR body has the `Area:` and `Release-note:` lines | `.github/pull_request_template.md`, merge queue gate 6 | template + automation | Template; merge queue checks |
 | Every `agent:*` label in `.agents/` is classified here and every cited consumer file uses the label | `scripts/check-label-contract.sh`, `ci.yml` job `label-contract` | check | Fails the check |
 | Release notes drop reverted changes | `scripts/release-notes.sh`, `scripts/release-notes.test.sh` | tested | Tested |
+| Release notes fail on an unannounced `TEMPLATE_PATHS` change | `scripts/release-notes.sh`, `scripts/release-notes.test.sh` | tested | Tested |
 | Tracked source and doc files end with a newline | `ci.yml` job `trailing-newline` | check | Fails the check |
 | Migrations have one head and match the models | `ci.yml` job `db-check` | check | Fails the check |
 

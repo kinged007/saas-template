@@ -221,21 +221,34 @@ this section, starts with its existing local data and sessions intact.
 
 ## 7. From `v0.2.0` to `v0.3.0`
 
-Merge the tag as in §2, then do these once, in this order. Each item names the
-changelog entry it comes from (`CHANGELOG.md`, `[0.3.0]`).
+Each per-release section is one list in execution order. It starts with a
+"before you pull" step that names the project-owned paths the release adds and
+what to move, then the merge (§2), then the one-time steps. A step that depends
+on another section names it by section and step, and the section 6 rows are
+named at the step where they run, so the list is followed top to bottom.
 
-1. Drain and delete the old NATS stream first, as in the NATS row of §6 (steps 1
+Each item names the changelog entry it comes from (`CHANGELOG.md`, `[0.3.0]`).
+
+1. Before you pull: `v0.3.0` adds three project-owned paths to `TEMPLATE_PATHS`:
+   `apps/api/tests/project/**`, `apps/web/e2e/project/**` and `docs/project/**`.
+   Template updates no longer touch them. Move your own API tests, web e2e specs
+   and project docs into these directories on your branch and commit them before
+   you merge. The release adds `apps/api/tests/project/__init__.py`,
+   `apps/web/e2e/project/README.md` and `docs/project/README.md`; if one of them
+   conflicts, keep your content (§2, project-owned paths).
+2. Merge the tag as in §2, including the review items 1 to 5, and record it in
+   `.template-version`.
+3. Drain and delete the old NATS stream first, as in the NATS row of §6 (steps 1
    to 4): keep the old API build running and out of traffic until every
    consumer is drained, then stop it and delete the stream.
-2. Apply the other one-time moves in §6 (SproutKit rename): data directory,
-   config file, database and role, Compose volumes, Helm chart.
-3. Run `make api-install` and `make web-install` (renamed packages, Python 3.12
+4. Apply the other one-time moves in the §6 table (SproutKit rename): data
+   directory, config file, database and role, Compose volumes, Helm chart. The
+   rows with "No action" need nothing.
+5. Run `make api-install` and `make web-install` (renamed packages, Python 3.12
    pin in `apps/api/.python-version`, Node 24 in `.nvmrc`).
-4. Add `import "./workspaceSettings";` to `apps/web/src/project/index.ts` if you
+6. Add `import "./workspaceSettings";` to `apps/web/src/project/index.ts` if you
    register workspace settings tabs (§4).
-5. Upgrade the database with `make api-migrate`, then check it with
-   `make db-check` (§2 item 5 covers the `v0.2.0` bridge revision).
-6. Put your own web e2e specs and docs in `apps/web/e2e/project/` and
-   `docs/project/`; the template no longer touches them.
-7. Run the four commands in §3.
-8. Deploy the new build. It creates the `SPROUTKIT` stream on its first start.
+7. Upgrade the database with `make api-migrate`, then check it with
+   `make db-check` (§2 review item 5 covers the `v0.2.0` bridge revision).
+8. Run the four commands in §3.
+9. Deploy the new build. It creates the `SPROUTKIT` stream on its first start.

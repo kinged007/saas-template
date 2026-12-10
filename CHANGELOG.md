@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- `make release-notes` fails when `TEMPLATE_PATHS` gains or loses a pattern in
+  the range and `CHANGELOG.md` has no added line naming it, so a promotion
+  cannot change the project-owned paths silently. `docs/UPGRADING.md` section 7
+  is one ordered list that starts with a before-you-pull step. Maintainer
+  tooling and docs only; no adopter action (#1981).
+
 ## [0.3.0] - 2026-12-09
 
 Third template release. A project seeded from `v0.2.0` takes this tag by
@@ -15,9 +23,9 @@ section 6 steps. Each adopter action is marked "Action" below.
 
 ### Added
 
-- Project-owned paths `apps/web/e2e/project/**` and `docs/project/**`: put
-  your own web e2e specs and docs there and template updates do not touch them
-  (#1973).
+- Project-owned paths `apps/api/tests/project/**`, `apps/web/e2e/project/**`
+  and `docs/project/**`: put your own API tests, web e2e specs and docs there
+  and template updates do not touch them (#1973).
 - Adopter events on NATS: a subject can have several handlers, each with its own
   durable consumer (#1975). Action: before the first start of the new API
   build, drain and delete the old NATS stream (`SAAS_TEMPLATE`, or a work-queue
