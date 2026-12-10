@@ -20,7 +20,7 @@
 ## Phase 3: Polish
 
 - [ ] T012 [P] [AC-8] docs/FLEET.md — describe the path-list check in the `scripts/release-notes.sh` row and the release-notes enforcement row
-- [ ] T013 [P] [AC-9] CHANGELOG.md — `[Unreleased]` maintainer-tooling entry (check plus section 7 reorder; no adopter action)
+- [ ] T013 [P] [AC-9] CHANGELOG.md — name `apps/api/tests/project/**` in the `[0.3.0]` Added entry; add the `[Unreleased]` maintainer-tooling entry (check plus section 7 reorder; no adopter action)
 - [ ] T014 [AC-6] scripts/release-notes.test.sh — run `bash scripts/release-notes.test.sh`
-- [ ] T015 [AC-4] Makefile — smoke test `make -n release-notes BASE=main HEAD=dev` and `make release-notes BASE=v0.2.0 HEAD=HEAD`; both exit 0
+- [ ] T015 [AC-4] Makefile — smoke test `make -n release-notes BASE=main HEAD=dev` and `make release-notes BASE=v0.2.0 HEAD=HEAD`; the first exits 0 only after T013; the second exits 0
 - [ ] T016 [AC-8] docs — quality gate: `git diff` review, trailing newline check on changed `.sh` and `.md` files (CI job `trailing-newline`), `bash scripts/check-label-contract.sh`

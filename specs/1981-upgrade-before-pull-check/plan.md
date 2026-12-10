@@ -17,7 +17,7 @@ The check is in the release-notes command, not a separate PR check, per the spec
 - `scripts/release-notes.test.sh`: add fixture commits that change `TEMPLATE_PATHS` and `CHANGELOG.md`, and assertions for AC-2 to AC-5. Keep existing assertions unchanged.
 - `docs/UPGRADING.md`: rewrite section 7 (steps in order, before-you-pull first, cross-references by section and step); add the convention paragraph.
 - `docs/FLEET.md`: extend the `scripts/release-notes.sh` row (line about "Prints the release-note slices") and the "Release notes drop reverted changes" enforcement row, or add a row, to describe the check.
-- `CHANGELOG.md`: `[Unreleased]` maintainer-tooling entry.
+- `CHANGELOG.md`: name `apps/api/tests/project/**` in the `[0.3.0]` Added entry (it is missing today); `[Unreleased]` maintainer-tooling entry.
 - `Makefile`: the `release-notes` help line only if its text should mention the check (optional; skip if the line stays accurate).
 
 ## Data and contract changes
@@ -34,7 +34,7 @@ Tests first, in `scripts/release-notes.test.sh` (fixture repo, no network). The 
 - Edge cases: comment-only edit passes; pattern present only in a CHANGELOG line that exists at BASE still fails; one of two changed patterns mentioned names only the other; glob characters match literally.
 Run: `bash scripts/release-notes.test.sh`.
 
-Smoke test: `make release-notes BASE=v0.2.0 HEAD=HEAD` in the repository. It must fail naming no path only if the real range lacks mentions; with v0.3.0 content in CHANGELOG it should exit 0 (v0.3.0 added three patterns, all mentioned). Also `make -n release-notes BASE=main HEAD=dev` (listed in `docs/FLEET.md`) exits 0.
+Smoke test: `make release-notes BASE=v0.2.0 HEAD=HEAD` in the repository. Confirmed with `grep -F`: `CHANGELOG.md` mentions `apps/web/e2e/project/**` and `docs/project/**` but not `apps/api/tests/project/**`, which v0.3.0 added to `TEMPLATE_PATHS`. The command must therefore fail naming `apps/api/tests/project/**` until the `[0.3.0]` entry names it (T013), then exit 0. Also `make -n release-notes BASE=main HEAD=dev` (listed in `docs/FLEET.md`) exits 0.
 
 Docs ACs (AC-1, AC-7, AC-8, AC-9) are checked by reading, and by `grep -n` that the three new patterns appear before the merge instruction in section 7.
 
