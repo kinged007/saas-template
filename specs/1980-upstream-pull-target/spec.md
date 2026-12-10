@@ -61,7 +61,7 @@ An adopter reading the upgrade guide finds the command first and the manual step
 ## Edge Cases
 - First sync of a root checkout whose history shares nothing with the template: the merge needs the unrelated-histories flag, as in docs/UPGRADING.md §2.
 - The tag is already merged or equals the recorded version: the command reports that nothing is new and changes nothing.
-- A prefix checkout whose prefix does not exist yet: the command stops and points to the subtree import in docs/UPGRADING.md §5.
+- A prefix checkout whose prefix does not exist yet: the script itself lives under the prefix, so this cannot occur when it runs; a prefix never imported with `git subtree add` makes the subtree pull fail and the pull-failure message applies. Not covered by a test.
 - Detached HEAD or an unfinished merge in progress: the command stops with a message.
 - The command runs from a subdirectory other than the template root: it works from the template root, as the other scripts do.
 - Untracked files count as a dirty tree only when they could be overwritten; ignored files do not count.
@@ -75,6 +75,6 @@ An adopter reading the upgrade guide finds the command first and the manual step
 ## Clarifications
 - Q: Which remote is used? -> A: The remote named `template`, as in docs/UPGRADING.md §1 and §5; a missing remote is a clear error. (chosen by agent, from docs/UPGRADING.md)
 - Q: How are root and prefix checkouts told apart? -> A: By whether the template root is the git top level, the same test `scripts/check-template-paths.sh` uses for its prefix handling. (chosen by agent, from docs/UPGRADING.md §5)
-- Q: How are annotated and peeled tags handled? -> A: The command resolves the tag to its commit once and uses that commit for the pull and the recorded `before` reference, so both tag kinds give the same result. `.template-version` records the tag name as given. (chosen by agent, from docs/UPGRADING.md §2 and §5)
+- Q: How are annotated and peeled tags handled? -> A: The command resolves the tag to its commit once and uses that commit for the "nothing to pull" ancestor check and the tag name for the pull, so both tag kinds give the same result. `.template-version` records the tag name as given. (chosen by agent, from docs/UPGRADING.md §2 and §5)
 - Q: Does the command create the `template-sync/<tag>` branch or commit `.template-version`? -> A: No. The issue limits commits to those the pull creates; the next steps tell the adopter to branch beforehand and commit the recorded tag, as docs/UPGRADING.md §2 does. (chosen by agent, from the issue body)
 - Q: Where does the shell test live? -> A: Next to `scripts/check-template-paths.test.sh` and runs in the same CI job (`template-paths`), per the triage comment; it uses local fixture repositories and no network. (chosen by agent, from the triage comment)

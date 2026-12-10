@@ -6,9 +6,9 @@ Spec: `specs/1980-upstream-pull-target/spec.md`.
 Add `scripts/upstream-pull.sh` and a Makefile target `upstream-pull` that calls it, the same shape as `release-candidate` (`Makefile` target -> `scripts/release-candidate.sh`). The script runs from the template root (`ROOT`, as in `check-template-paths.sh`) and does these steps in order, stopping at the first failure:
 
 1. Validate `TAG` (non-empty, no leading `-`), the `template` remote, a clean tree (`git status --porcelain --untracked-files=no` at the top level), no merge in progress, a non-detached HEAD.
-2. `git fetch template tag <TAG> --no-tags` is not used; the script runs `git fetch template --tags` and resolves `refs/tags/<TAG>^{commit}`. A tag that does not resolve stops the run before any change. Resolving to a commit makes annotated and lightweight tags identical.
+2. Run `git fetch template --tags` and resolve `refs/tags/<TAG>^{commit}`. A tag that does not resolve stops the run before any change. Resolving to a commit makes annotated and lightweight tags identical.
 3. Record `BEFORE=$(git rev-parse HEAD)` and detect the mode: `git rev-parse --show-prefix` empty means root checkout, otherwise prefix checkout.
-4. Root: `git merge <tag>`. When HEAD shares no history with the tag (`git merge-base` fails), add `--allow-unrelated-histories` (first sync, docs/UPGRADING.md §2). Prefix: `git subtree pull --prefix=<prefix> template <tag> --squash`, run from the top level; a missing prefix directory stops with a pointer to §5.
+4. Root: `git merge --no-edit <tag>`. When HEAD shares no history with the tag (`git merge-base` fails), add `--allow-unrelated-histories` (first sync, docs/UPGRADING.md §2). Prefix: `git subtree pull --prefix=<prefix> template <tag> --squash`, run from the top level; a missing prefix directory stops with a pointer to §5.
 5. On a pull failure print that the pull stopped (conflicts), point to docs/UPGRADING.md §2, leave `.template-version` untouched, exit non-zero.
 6. Write the tag name to `.template-version` under `ROOT`.
 7. Run `scripts/check-template-paths.sh "$BEFORE" HEAD`; on failure exit non-zero before the migration check.
@@ -40,15 +40,16 @@ Write `scripts/upstream-pull.test.sh` first, in the style of `scripts/check-temp
 - AC-4: root fixture at `v0.1`, run with `v0.2` -> merged, `.template-version` is `v0.2`, report output printed, stub db-check ran.
 - AC-5: prefix fixture (template under `app/` via `git subtree add --squash`), run from `app/` -> subtree pull done, `app/.template-version` is `v0.2`.
 - AC-6: conflicting change -> non-zero, `.template-version` unchanged.
-- AC-7: stub path-check failure (unknown base) -> non-zero, db-check stub not run.
+- AC-7: fixture without `TEMPLATE_PATHS` (the fixture holds copies of `scripts/check-template-paths.sh` and `upstream-pull.sh` plus `TEMPLATE_PATHS`), so the report exits 1 -> non-zero, db-check stub not run.
 - AC-8: remote `origin` untouched, commit count grew by the pull's own commits only, next steps printed.
+- Edge cases tested: nothing to pull (second run). Untested: missing prefix, detached HEAD, merge in progress, run from a subdirectory, untracked files.
 - AC-9: run once with the annotated `v0.2` and once with a lightweight tag on the same commit; resulting trees match.
 - AC-10: the test file runs in the `template-paths` CI job.
 - AC-11: grep the guide for the command in §2 and §5.
 Smoke test: `make upstream-pull` without `TAG` prints usage and exits non-zero; `make help` lists the target.
 
 ## Risks
-- `git subtree` is a contrib command; the fixture test skips AC-5 with a message when `git subtree` is unavailable and the CI runner is checked to have it.
+- `git subtree` is a contrib command; the fixture test skips AC-5 with a message when `git subtree` is unavailable, and fails instead when `CI` is set.
 - The unrelated-histories detection must not hide a real merge error: the flag is added only when no merge base exists.
 - `make db-check` needs the API toolchain; it is stubbed in the self-test and runs for real only in adopter use.
 - Running from a prefix with the Makefile under that prefix: `make -C "$ROOT"` avoids depending on the caller's directory.

@@ -77,6 +77,7 @@ jobs:
             *kinged007/saas-template.git|*kinged007/saas-template)
               echo "template repo itself: running check-template-paths self-test"
               bash scripts/check-template-paths.test.sh
+              bash scripts/upstream-pull.test.sh
               ;;
             *)
               git remote add template https://github.com/kinged007/saas-template.git 2>/dev/null || true
