@@ -7,13 +7,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-11
+
+Upgrade-hardening release. A project on `v0.3.0` takes this tag with
+`make upstream-pull TAG=v0.3.1` or the manual steps in `docs/UPGRADING.md`
+section 2. No adopter action is required for a project that follows the
+template migration rule below. Each adopter action is marked "Action".
+
+### Added
+
+- `make upstream-pull TAG=vX.Y.Z` takes a template release into a root checkout
+  (merge) or a prefix checkout (squashed subtree pull), records the tag in
+  `.template-version`, runs the path report and then `make db-check`. It never
+  pushes. `docs/UPGRADING.md` names it as the preferred path and keeps the
+  manual steps. No adopter action; use it if you want (#1983).
+- `make upgrade-check` and the CI job `upgrade-check` upgrade each tag listed in
+  `scripts/upgrade-tags.txt` (`v0.2.0`, `v0.3.0`) to the current tree with
+  `make api-migrate` and assert the result. The job runs only in the template
+  repository. Maintainer tooling only; no adopter action (#1985).
+
 ### Changed
 
+- `make db-check` fails when a template migration in `apps/api/alembic/versions/`
+  depends on a project migration (`down_revision` or `depends_on` names a
+  revision in `apps/api/alembic/project_versions/`). Before, this passed with two
+  heads left. A project migration that depends on a template migration still
+  passes. Action: if a template-side revision of your project depends on a
+  project revision, `make db-check` now fails; move that revision to
+  `apps/api/alembic/project_versions/` or remove the dependency (#1982).
 - `make release-notes` fails when `TEMPLATE_PATHS` gains or loses a pattern in
   the range and `CHANGELOG.md` has no added line naming it, so a promotion
   cannot change the project-owned paths silently. `docs/UPGRADING.md` section 7
   is one ordered list that starts with a before-you-pull step. Maintainer
-  tooling and docs only; no adopter action (#1981).
+  tooling and docs only; no adopter action (#1981, #1984).
 
 ## [0.3.0] - 2026-12-09
 
