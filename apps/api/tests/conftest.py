@@ -6,7 +6,7 @@ import os  # noqa: E402
 from datetime import timedelta  # noqa: E402
 from typing import TYPE_CHECKING  # noqa: E402
 
-_TEST_DB_NAME = "test_saas_template.db"
+_TEST_DB_NAME = "test_sproutkit.db"
 os.environ["DATABASE_URL"] = f"sqlite+aiosqlite:///./{_TEST_DB_NAME}"
 os.environ["SECRET_KEY"] = "test-secret-key-not-for-production"
 os.environ["FERNET_KEYS"] = "test-fernet-key-value"
@@ -14,6 +14,14 @@ os.environ["EVENT_BUS_DRIVER"] = "inprocess"
 os.environ["ENVIRONMENT"] = "test"
 os.environ["CORS_ORIGINS"] = "http://localhost:5173"
 os.environ["SUPERADMIN_EMAIL"] = "root@example.com"
+
+from pydantic_settings.sources import DotEnvSettingsSource  # noqa: E402
+
+# Settings classes read `.env` files; the suite must not depend on the developer's.
+assert hasattr(DotEnvSettingsSource, "_read_env_files"), (
+    "pydantic-settings changed; update .env isolation in conftest.py"
+)
+DotEnvSettingsSource._read_env_files = lambda self: {}  # type: ignore[method-assign]
 
 from pathlib import Path  # noqa: E402
 
