@@ -34,12 +34,27 @@ produces 9–11 add/add conflicts on an unchanged tree only ten commits later
 
 ## 2. Take an update
 
-Each update merges one release tag on its own branch:
+Each update takes one release tag on its own branch. The preferred path is one
+command, run from the template root:
+
+```bash
+git checkout -b template-sync/vX.Y.Z
+make upstream-pull TAG=vX.Y.Z
+```
+
+It stops before any change on a missing `TAG`, a dirty tree, a missing
+`template` remote or an unknown tag. Otherwise it fetches the tags, merges the
+tag (root checkout) or pulls it as a subtree (§5), writes the tag to
+`.template-version`, runs the path report of §3 from the commit before the pull
+and runs `make db-check`. It never pushes and creates no commit besides the
+merge. Commit `.template-version` yourself afterwards. After a conflict, resolve
+it as described below and run the remaining steps by hand.
+
+The commands the target runs are:
 
 ```bash
 git fetch template --tags
-git checkout -b template-sync/vX.Y.Z
-git merge vX.Y.Z
+git merge --no-edit vX.Y.Z
 ```
 
 Merge the **tag**, not `template/vX.Y.Z`: `git fetch --tags` writes the release
@@ -174,7 +189,11 @@ git fetch template --tags
 git subtree add --prefix=app vX.Y.Z --squash
 ```
 
-Each update pulls one release tag into the same prefix:
+Each update pulls one release tag into the same prefix. The preferred path is
+`make upstream-pull TAG=vX.Y.Z` from the template root (`app/`); it detects the
+prefix, runs the pull below, records the tag in `app/.template-version`, runs
+the path report on the project commits before and after the pull and runs
+`make db-check`. The commands it runs are:
 
 ```bash
 git fetch template --tags

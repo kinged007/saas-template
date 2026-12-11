@@ -3,7 +3,7 @@ SHELL := /bin/bash
 
 SUDO := $(shell [ "$$(id -u)" -eq 0 ] 2>/dev/null && echo "" || echo sudo)
 
-.PHONY: help setup check-node dev api api-install api-migrate api-seed api-test api-lint web web-install web-build web-test web-typecheck web-test-e2e hooks-install db-check upgrade-check label-contract db-squash db-new db-new-project db-history infra-up infra-down nats-up nats-down nats-status nats-logs release-notes release-candidate
+.PHONY: help setup check-node dev api api-install api-migrate api-seed api-test api-lint web web-install web-build web-test web-typecheck web-test-e2e hooks-install db-check upgrade-check label-contract db-squash db-new db-new-project db-history infra-up infra-down nats-up nats-down nats-status nats-logs release-notes release-candidate upstream-pull
 
 # USE_SQLITE=1 (env or `make <target> USE_SQLITE=1`): use the per-checkout
 # sqlite dev DB (apps/api/dev.db) instead of embedded postgres. Exported so it
@@ -28,6 +28,7 @@ help:
 	@echo "  make dev          install deps, migrate, seed, then run api (:$(API_PORT)) + web (:$(WEB_PORT))"
 	@echo "  make dev API_PORT=8010 WEB_PORT=5273   use other ports (e.g. when :8000/:5173 are taken)"
 	@echo "  make api-install  install backend deps + dev tooling (uv sync --extra dev)"
+	@echo "  make upstream-pull TAG=vX.Y.Z  take a template release (root merge or subtree pull), record it, run path report + db-check"
 	@echo "  make api-migrate  run alembic migrations (starts embedded postgres)"
 	@echo "  USE_SQLITE=1 make dev  sqlite dev DB (apps/api/dev.db) instead of postgres"
 	@echo "  make api-seed     seed default demo users + workspaces"
@@ -184,6 +185,9 @@ release-notes:
 
 release-candidate:
 	./scripts/release-candidate.sh $(SHA)
+
+upstream-pull:
+	./scripts/upstream-pull.sh $(TAG)
 
 api:
 	cd apps/api && uv run uvicorn src.main:app --reload --port $(API_PORT)

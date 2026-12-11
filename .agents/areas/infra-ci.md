@@ -6,6 +6,7 @@ Purpose: local development commands, CI, container images, Kubernetes chart, AWS
 
 Entry points:
 - `Makefile`: `make help` lists targets (`setup`, `dev`, `api-test`, `web-test`, `db-check`, `nats-up`, ...).
+- `make upstream-pull TAG=vX.Y.Z`: `scripts/upstream-pull.sh` takes a template release into a root or subtree checkout; `scripts/upstream-pull.test.sh` is its self-test (CI job `template-paths`).
 - `scripts/dev.py`: supervisor for `make dev`; starts API and web and stops both on exit, signal or crash.
 - `scripts/nats.sh`: NATS JetStream container via plain `docker run`.
 - `.github/workflows/ci.yml`: jobs `api-lint`, `api-test`, `db-check`, `upgrade-check`, `web-build`, `web-test`.
