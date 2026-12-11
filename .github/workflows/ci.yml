@@ -55,6 +55,25 @@ jobs:
       - run: cd apps/api && uv sync --extra dev
       - run: make db-check
 
+  upgrade-check:
+    if: github.repository == 'kinged007/saas-template'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.sha || github.sha }}
+          fetch-depth: 0
+          fetch-tags: true
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          python-version: "3.12"
+      - run: cd apps/api && uv sync --extra dev
+      - name: upgrade-check self-test (stubbed uv, no network)
+        run: bash scripts/upgrade-check.test.sh
+      - run: make upgrade-check
+
   # Advisory in derived projects (a red report is review input, never a gate),
   # skipped as a report in the template repo itself (where it runs the script's
   # self-test instead). Derived projects reach this job through the template
@@ -74,9 +93,10 @@ jobs:
           set -eo pipefail
           origin="$(git remote get-url origin 2>/dev/null || true)"
           case "$origin" in
-            *kinged007/saas-template*)
+            *kinged007/saas-template.git|*kinged007/saas-template)
               echo "template repo itself: running check-template-paths self-test"
               bash scripts/check-template-paths.test.sh
+              bash scripts/upstream-pull.test.sh
               ;;
             *)
               git remote add template https://github.com/kinged007/saas-template.git 2>/dev/null || true
@@ -112,7 +132,7 @@ jobs:
           ref: ${{ inputs.sha || github.sha }}
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version-file: .nvmrc
           cache: npm
           cache-dependency-path: apps/web/package-lock.json
       - run: cd apps/web && npm ci
@@ -192,6 +212,15 @@ jobs:
           ref: ${{ inputs.sha || github.sha }}
       - name: db-check self-test (stubbed uv, no network)
         run: bash scripts/db-check.test.sh
+
+  release-candidate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.sha || github.sha }}
+      - name: release-candidate self-test (fixture repo, stubbed gh, no network)
+        run: bash scripts/release-candidate.test.sh
 
   trailing-newline:
     runs-on: ubuntu-latest
