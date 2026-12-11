@@ -52,7 +52,9 @@ Only the root carries `branch_labels = "project"`; follow-ups chain onto
 `alembic upgrade heads` applies both branches, template first.
 
 `make db-check` passes with exactly those two heads and fails on one or on
-three or more. Keep both branches unmerged: `alembic merge` collapses them
+three or more. It also fails when a template revision names a project
+revision in `down_revision` or `depends_on`: a project revision may depend
+on a template one, never the reverse. Keep both branches unmerged: `alembic merge` collapses them
 into a single head carrying both labels, which fails `db-check` check 1
 (it requires exactly two heads — one `template`, one `project`). The merge
 is not easily undone, so do not run it as a routine step. If you merged by

@@ -22,6 +22,7 @@ are documented in [docs/FLEET.md](../FLEET.md). They run only when the repositor
 | `api-lint` | Ruff lint and format in `apps/api` | `make api-lint` |
 | `api-test` | pytest in `apps/api` | `make api-test` |
 | `db-check` | one migration head per chain; models match migrations | `make db-check` |
+| `upgrade-check` | each tag in `scripts/upgrade-tags.txt` upgrades to the current tree with `make api-migrate`, keeps seeded rows, and ends at one template head and one project head with no schema drift; template repository only | `make upgrade-check` (needs the release tags: `git fetch origin --tags --force`) |
 | `template-paths` | in a repository created from the template, lists template-owned files changed since the last template sync (advisory); in the template repository, runs the script self-test | `bash scripts/check-template-paths.test.sh` (template repository); `bash scripts/check-template-paths.sh` (derived repository, needs the `template` remote and its tags, see [UPGRADING.md](../UPGRADING.md)) |
 | `web-build` | type-check and production build of `apps/web` | `make web-build` |
 | `web-test` | `node --test` in `apps/web`, with at least one test discovered | `make web-test` |
