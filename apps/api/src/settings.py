@@ -11,13 +11,13 @@ from src.events.subjects import EventBusDriver
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=(".env", os.path.expanduser("~/.config/saas-template/.env")),
+        env_file=(".env", os.path.expanduser("~/.config/sproutkit/.env")),
         env_file_encoding="utf-8",
         extra="ignore",
     )
 
     environment: str = "development"
-    app_name: str = "saas-template-api"
+    app_name: str = "sproutkit-api"
     debug: bool = False
 
     # Database. Empty → embedded PostgreSQL (pgserver; dev, no external deps).
@@ -28,6 +28,11 @@ class Settings(BaseSettings):
     # Per-checkout file, so multiple worktrees don't share a server or data
     # dir; startup is instant (no postgres boot). Explicit DATABASE_URL wins.
     use_sqlite: bool = False
+
+    @field_validator("app_name", mode="after")
+    @classmethod
+    def _blank_app_name_is_default(cls, v: str) -> str:
+        return v.strip() or "sproutkit-api"
 
     @field_validator("use_sqlite", mode="before")
     @classmethod

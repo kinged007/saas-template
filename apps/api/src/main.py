@@ -111,9 +111,9 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="SaaS Template API",
+    title=settings.app_name,
     version="0.1.0",
-    description="General-purpose SaaS template",
+    description="General-purpose SproutKit",
     lifespan=lifespan,
 )
 
@@ -133,6 +133,18 @@ class ApiVersionMiddleware(BaseHTTPMiddleware):
 
 
 app.add_middleware(ApiVersionMiddleware)
+
+
+class NoIndexMiddleware(BaseHTTPMiddleware):
+    """Ask search engines not to index any API response."""
+
+    async def dispatch(self, request: Request, call_next):
+        response: Response = await call_next(request)
+        response.headers["X-Robots-Tag"] = "noindex, nofollow"
+        return response
+
+
+app.add_middleware(NoIndexMiddleware)
 
 app.add_middleware(
     CORSMiddleware,
@@ -159,7 +171,7 @@ register_error_handlers(app)
 @app.get("/")
 async def root() -> dict:
     return {
-        "service": "saas-template-api",
+        "service": settings.app_name,
         "api_version": API_VERSION,
         "docs": "/docs",
         "health": "/healthz",

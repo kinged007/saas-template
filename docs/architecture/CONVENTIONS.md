@@ -49,15 +49,17 @@ Source: ARCHITECTURE.md §6, `apps/api/src/events/`, `apps/api/src/workflows/__i
   Check: `grep -rPzl "\.publish\(\s*[bBfFrRuU]*['\"]|publish_event\(\s*[\w.]+,\s*[bBfFrRuU]*['\"]" apps/api/src --include=*.py` returns nothing;
   `grep -rnE "Subjects\.[A-Z_0-9]+ *\+" apps/api/src` prints only
   `apps/api/src/services/conversations.py` (CONV-EVT-02 in Known deviations).
-- **CONV-EVT-03** Every durable subject has exactly one workflow registered with
+- **CONV-EVT-03** Every durable subject has at least one workflow, registered with
   `registry.register(Subjects.X, handler)` in `build_workflows`
-  (`apps/api/src/workflows/__init__.py`). The set is asserted in
-  `apps/api/tests/test_events.py::test_workflow_registry_wiring`; a new registration updates it.
-  Why: a durable subject with no consumer accumulates in the JetStream stream.
-  Check: `cd apps/api && uv run --extra dev pytest tests/test_events.py::test_workflow_registry_wiring -q` passes.
-  The test asserts the registered set equals a fixed list; it does not compare against
-  `Subjects.ALL`, so a durable subject added to `ALL` with no registration still passes (#1823 in
-  CI check candidates).
+  (`apps/api/src/workflows/__init__.py`) or in a project's `register_workflows`. A subject can
+  have several handlers; `(subject, name)` is unique, `name` defaults to the function name, and a
+  lambda or `functools.partial` passes `name=`. The name is the NATS durable consumer identity, so
+  it does not change once deployed.
+  Why: a durable subject with no consumer accumulates in the JetStream stream; a duplicate or
+  unnamed handler would share or lose a consumer.
+  Check: `cd apps/api && uv run --extra dev pytest tests/test_events.py::test_workflow_registry_wiring tests/test_events.py -q` passes.
+  The wiring test asserts every durable subject in `Subjects.ALL` has a handler; the registry
+  tests assert duplicate and unusable names raise.
 - **CONV-EVT-04** A transient subject (realtime fan-out, nothing persisted) is listed in
   `TRANSIENT_SUBJECTS`, is published with `transient=True`, and its workflow is registered with
   `fanout=True`. A durable subject is none of these.
@@ -361,7 +363,7 @@ them.
 | Rule | Proposed mechanism | Issue |
 |---|---|---|
 | CONV-EVT-02, 05, 06 | The `grep` commands above, including the `Subjects.X +` one, as one `make conventions-check` target, run in the `ci` workflow. | #1822 |
-| CONV-EVT-03 | Pytest test: every durable subject in `Subjects.ALL` has a registered workflow; every transient subject is in `TRANSIENT_SUBJECTS` and registered with `fanout=True`. | #1823 |
+| CONV-EVT-03 | Remaining: a pytest assertion that every transient subject in `Subjects.ALL` is in `TRANSIENT_SUBJECTS` and registered with `fanout=True` (the durable half is in `test_workflow_registry_wiring`). | #1823 |
 | CONV-AUTH-01 | Pytest test over each router's `routes`: every route that depends on `get_current_workspace_id` also depends on a `require_permission` or `require_key_permission` checker, with an allowlist for the routes under Known deviations and the guards named in CONV-AUTH-01. | #1824 |
 | CONV-AUTH-03 | `grep` in the `make conventions-check` target, with the jobs routes allowlisted until they move into `deps.py`. | #1828 |
 | CONV-AUTH-04 | `node --test` on `apps/web/src/App.tsx` routes: every route path outside the `/` layout is in the public set of CONV-AUTH-04. | #1825 |
