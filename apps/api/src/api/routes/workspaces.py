@@ -258,12 +258,16 @@ async def update_workspace(
     container=Depends(get_container),
 ):
     service = WorkspaceService(db, container.bus)
+    optional = {}
+    if "default_locale" in body.model_fields_set:
+        optional["default_locale"] = body.default_locale
     try:
         workspace = await service.update_workspace(
             workspace_id,
             name=body.name,
             description=body.description,
             onboarding_enabled=body.onboarding_enabled,
+            **optional,
             actor=user,
             ip_address=request.client.host if request.client else None,
         )

@@ -107,6 +107,9 @@ class Workspace(Base, TimestampMixin):
     # Workspace-level feature flags: {key: bool}. Absent key = default-on.
     # See docs/FEATURE_FLAGS.md for the registry.
     flags: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    # NULL = no workspace default.
+    # 35 is the tag length RFC 5646 §4.4.1 asks implementations to support.
+    default_locale: Mapped[str | None] = mapped_column(String(35), nullable=True)
 
 
 class Role(Base, TimestampMixin):
