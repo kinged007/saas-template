@@ -60,6 +60,11 @@ def _versions(db: Path) -> set[str]:
     return {row[0] for row in _query(db, "SELECT version_num FROM alembic_version")}
 
 
+def _heads(db: Path) -> set[str]:
+    out = _ok(_alembic(db, "heads"))
+    return {line.split()[0] for line in out.splitlines() if "(head)" in line}
+
+
 def _tables(db: Path, name: str) -> int:
     return len(_query(db, f"SELECT 1 FROM sqlite_master WHERE type='table' AND name='{name}'"))
 
@@ -103,7 +108,7 @@ def _chained_ini(tmp_path: Path) -> Path:
 def test_v020_database_upgrades_to_current_heads(v020_db: Path) -> None:
     _ok(_alembic(v020_db, "upgrade", "heads"))
 
-    assert set(V020_REVISIONS) <= _versions(v020_db)
+    assert _heads(v020_db) == _versions(v020_db)
     assert _tables(v020_db, "demo_widgets") == 1
     assert _query(v020_db, "SELECT name FROM demo_widgets") == [("kept",)]
 
@@ -131,4 +136,4 @@ def test_fresh_database_creates_demo_widgets_once(tmp_path: Path) -> None:
     _ok(_alembic(db, "upgrade", "heads"))
 
     assert _tables(db, "demo_widgets") == 1
-    assert set(V020_REVISIONS) <= _versions(db)
+    assert _heads(db) == _versions(db)

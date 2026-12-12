@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import enum
 import logging
 import secrets
 import uuid
@@ -31,6 +32,13 @@ from src.services.auth import AuthService
 from src.services.serializers import ONBOARDING_ENABLED_FLAG
 
 logger = logging.getLogger(__name__)
+
+
+class _Unchanged(enum.Enum):
+    UNCHANGED = enum.auto()
+
+
+UNCHANGED = _Unchanged.UNCHANGED
 
 
 class WorkspaceError(Exception):
@@ -290,6 +298,8 @@ class WorkspaceService:
         name: str | None = None,
         description: str | None = None,
         onboarding_enabled: bool | None = None,
+        # None clears the default, so "leave unchanged" needs its own sentinel.
+        default_locale: str | None | _Unchanged = UNCHANGED,
         # Required: every write names its actor for the audit trail; a system
         # caller passes an explicit actor instead (see create_custom_role).
         actor: User,
@@ -324,6 +334,9 @@ class WorkspaceService:
                 if not onboarding_enabled:
                     flags[ONBOARDING_ENABLED_FLAG] = False
                 workspace.flags = flags
+        if default_locale is not UNCHANGED and default_locale != workspace.default_locale:
+            changes["default_locale"] = {"from": workspace.default_locale, "to": default_locale}
+            workspace.default_locale = default_locale
         await self._session.commit()
         if changes:
             await publish_audit(

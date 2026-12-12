@@ -20,6 +20,7 @@ from pydantic import (
 from pydantic_core import PydanticCustomError
 
 from src.core.dates import iso_or_none
+from src.core.locales import SUPPORTED_LOCALES
 from src.models.api_key import MAX_QUOTA, QUOTA_MAX_MESSAGE, QUOTA_MIN_MESSAGE
 
 # strip_whitespace runs before the length check, so padding is normalized on
@@ -192,6 +193,20 @@ class WorkspaceUpdate(BaseModel):
     # StrictBool so a string/int is rejected with 422 rather than coerced.
     # None = leave the flag alone; the flag itself is default-on.
     onboarding_enabled: StrictBool | None = None
+    # None clears the default; an omitted field leaves it unchanged (the route
+    # reads model_fields_set).
+    default_locale: str | None = None
+
+    @field_validator("default_locale")
+    @classmethod
+    def _supported_locale(cls, value: str | None) -> str | None:
+        if value is not None and value not in SUPPORTED_LOCALES:
+            raise PydanticCustomError(
+                "unsupported_locale",
+                "unsupported locale; expected one of: {supported}",
+                {"supported": ", ".join(SUPPORTED_LOCALES)},
+            )
+        return value
 
 
 class InvitationCreate(BaseModel):
