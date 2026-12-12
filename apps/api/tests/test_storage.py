@@ -38,6 +38,7 @@ async def _join(aiter):
 
 # AC-1
 
+
 async def test_put_bytes_roundtrip(storage):
     data = b"hello storage"
     obj = await storage.put("docs/a.txt", data, content_type="text/plain")
@@ -60,6 +61,7 @@ async def test_put_stream_roundtrip_default_content_type(storage):
 
 
 # AC-2
+
 
 async def test_get_exhausted_without_close(storage):
     await storage.put("k", b"xyz")
@@ -182,6 +184,7 @@ async def test_not_found_operations(storage):
 
 # AC-5
 
+
 async def test_prefix_applied_to_stored_keys(tmp_path):
     for driver in ("local", "memory"):
         adapter = _make(driver, tmp_path / driver, prefix="pre")
@@ -206,6 +209,7 @@ async def test_content_key_with_prefix(tmp_path):
 
 # AC-7 shapes (contract part)
 
+
 async def test_signed_and_public_url_shapes(storage):
     await storage.put("doc.pdf", b"%PDF")
     url = await storage.signed_url("doc.pdf", download_name="report.pdf")
@@ -220,6 +224,7 @@ async def test_public_url_composes_base_url(tmp_path):
 
 
 # AC-8 edge cases
+
 
 async def test_empty_object_roundtrip(storage):
     obj = await storage.put("empty", b"")
@@ -244,6 +249,7 @@ async def test_concurrent_writes_leave_one_complete_value(storage):
 
 
 # AC-6 factory
+
 
 def _patch_storage_settings(monkeypatch, tmp_path, **overrides):
     from src.settings import settings
@@ -291,6 +297,7 @@ async def test_context_free_build_storage_use(monkeypatch, tmp_path):
 
 # AC-3 event loop
 
+
 async def test_blocking_local_operation_does_not_stall_event_loop(tmp_path, monkeypatch):
     adapter = _make("local", tmp_path)
     await adapter.put("k", b"v")
@@ -321,6 +328,7 @@ async def test_blocking_local_operation_does_not_stall_event_loop(tmp_path, monk
 
 # AC-4 local-only errors
 
+
 async def test_local_permission_refusal_maps_to_access_denied(tmp_path, monkeypatch):
     adapter = _make("local", tmp_path)
     await adapter.put("k", b"v")
@@ -341,6 +349,7 @@ def test_local_unusable_directory_maps_to_storage_unavailable(tmp_path):
 
 
 # AC-7 local persistence + route
+
 
 async def test_local_persistence_across_handles(tmp_path):
     first = _make("local", tmp_path)
@@ -386,9 +395,7 @@ async def test_route_expired_and_tampered_tokens_fail(app_client, tmp_path, monk
     assert resp.json()["code"] == "storage_url_invalid"
 
 
-async def test_route_missing_object_is_404_storage_not_found(
-    app_client, tmp_path, monkeypatch
-):
+async def test_route_missing_object_is_404_storage_not_found(app_client, tmp_path, monkeypatch):
     from src.storage.factory import build_storage
 
     _patch_route_settings(monkeypatch, tmp_path)
@@ -402,6 +409,7 @@ async def test_route_missing_object_is_404_storage_not_found(
 
 
 # T015 smoke
+
 
 def test_smoke_import_and_build_storage(monkeypatch, tmp_path):
     from src.storage.factory import build_storage
