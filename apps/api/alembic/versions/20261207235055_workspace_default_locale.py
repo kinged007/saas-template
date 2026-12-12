@@ -1,7 +1,7 @@
 """workspace default locale
 
 Revision ID: 20261207235055
-Revises: 0020
+Revises: 20261122221005
 Create Date: 2026-12-07 23:50:57.098359
 """
 
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "20261207235055"
-down_revision: str | None = "0020"
+down_revision: str | None = "20261122221005"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
