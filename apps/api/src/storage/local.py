@@ -1,0 +1,345 @@
+"""Local-filesystem storage driver: objects under a configured directory.
+
+Keys whose components fit filesystem limits map to readable paths with a
+`<key>.meta.json` sidecar. A component over 200 characters (a 1024-char
+key is legal but exceeds the 255-byte component limit) maps to a hashed,
+sharded path instead; the sidecar still carries the exact key, so
+get/exists/delete/list/delete_prefix/copy keep identical semantics.
+All sync file I/O runs via `asyncio.to_thread`.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import json
+import os
+import tempfile
+from collections.abc import AsyncIterable, AsyncIterator
+from contextlib import AbstractAsyncContextManager
+from pathlib import Path
+from typing import BinaryIO
+
+from src.storage.base import (
+    DEFAULT_CHUNK_SIZE,
+    DEFAULT_CONTENT_TYPE,
+    DEFAULT_PAGE_SIZE,
+    AccessDenied,
+    ListPage,
+    NotFound,
+    StorageAdapter,
+    StorageUnavailable,
+    StoredObject,
+)
+
+_MAX_DIRECT_COMPONENT = 200
+
+
+def _unavailable(key: str, exc: OSError) -> StorageUnavailable:
+    return StorageUnavailable(f"storage unavailable for key {key!r}: {exc}")
+
+
+class LocalStorageAdapter(StorageAdapter):
+    def __init__(self, root: str | Path, **kwargs) -> None:
+        super().__init__(**kwargs or {})
+        self.root = Path(root).expanduser()
+        self._lock = asyncio.Lock()
+        try:
+            self.root.mkdir(parents=True, exist_ok=True)
+        except PermissionError as exc:
+            raise AccessDenied(f"storage directory not accessible: {self.root}") from exc
+        except OSError as exc:
+            raise StorageUnavailable(f"storage directory unusable: {self.root}: {exc}") from exc
+        if not self.root.is_dir():
+            raise StorageUnavailable(f"storage directory unusable: {self.root}")
+
+    # --- path mapping (sync, pure) ---
+
+    def _path_for(self, effective_key: str) -> Path:
+        parts = effective_key.split("/")
+        if all(len(part) <= _MAX_DIRECT_COMPONENT for part in parts):
+            return self.root.joinpath(*parts)
+        digest = hashlib.sha256(effective_key.encode("utf-8")).hexdigest()
+        return self.root / ".h" / digest[:2] / f"{digest}.obj"
+
+    def _meta_path_for(self, obj_path: Path) -> Path:
+        return Path(f"{obj_path}.meta.json")
+
+    def _prepare_path(self, effective_key: str) -> Path:
+        obj_path = self._path_for(effective_key)
+        obj_path.parent.mkdir(parents=True, exist_ok=True)
+        return obj_path
+
+    # --- sync helpers (always called via asyncio.to_thread) ---
+
+    def _read_meta_sync(self, effective_key: str) -> dict:
+        meta_path = self._meta_path_for(self._path_for(effective_key))
+        return json.loads(meta_path.read_text(encoding="utf-8"))
+
+    def _head_sync(self, effective_key: str) -> StoredObject:
+        try:
+            meta = self._read_meta_sync(effective_key)
+        except FileNotFoundError:
+            # Missing sidecar: no complete object under this key.
+            raise NotFound(f"storage key not found: {effective_key!r}") from None
+        except PermissionError as exc:
+            raise AccessDenied(f"storage access denied for key {effective_key!r}") from exc
+        except (OSError, ValueError) as exc:
+            raise _unavailable(effective_key, exc) from exc  # type: ignore[arg-type]
+        if meta.get("key") != effective_key:
+            raise NotFound(f"storage key not found: {effective_key!r}")
+        return StoredObject(
+            key=effective_key,
+            size=int(meta["size"]),
+            content_type=str(meta["content_type"]),
+            sha256=str(meta["sha256"]),
+            etag=str(meta["etag"]),
+        )
+
+    def _write_meta_sync(self, effective_key: str, meta: dict) -> None:
+        obj_path = self._path_for(effective_key)
+        obj_path.parent.mkdir(parents=True, exist_ok=True)
+        meta_path = self._meta_path_for(obj_path)
+        fd, tmp_name = tempfile.mkstemp(dir=obj_path.parent, prefix=".tmp-meta-")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                fh.write(json.dumps(meta))
+            os.replace(tmp_name, meta_path)
+        except BaseException:
+            Path(tmp_name).unlink(missing_ok=True)
+            raise
+
+    def _delete_sync(self, effective_key: str) -> None:
+        obj_path = self._path_for(effective_key)
+        for path in (obj_path, self._meta_path_for(obj_path)):
+            try:
+                path.unlink()
+            except FileNotFoundError:
+                pass
+
+    def _scan_keys_sync(self) -> list[str]:
+        keys: list[str] = []
+        for meta_path in sorted(self.root.rglob("*.meta.json")):
+            if not meta_path.is_file():
+                continue
+            try:
+                meta = json.loads(meta_path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            key = meta.get("key")
+            if not isinstance(key, str):
+                continue
+            obj_path = Path(str(meta_path)[: -len(".meta.json")])
+            if self._path_for(key) != obj_path:
+                continue
+            keys.append(key)
+        return keys
+
+    def _open_sync(self, effective_key: str) -> BinaryIO:
+        try:
+            return open(self._path_for(effective_key), "rb")  # noqa: SIM115
+        except FileNotFoundError:
+            raise NotFound(f"storage key not found: {effective_key!r}") from None
+        except PermissionError as exc:
+            raise AccessDenied(f"storage access denied for key {effective_key!r}") from exc
+        except OSError as exc:
+            raise _unavailable(effective_key, exc) from exc
+
+    def _copy_sync(self, source: str, destination: str) -> StoredObject:
+        head = self._head_sync(source)
+        src_path = self._path_for(source)
+        dst_path = self._prepare_path(destination)
+        fd, tmp_name = tempfile.mkstemp(dir=dst_path.parent, prefix=".tmp-")
+        try:
+            with os.fdopen(fd, "wb") as out, open(src_path, "rb") as src:  # noqa: SIM115
+                while chunk := src.read(DEFAULT_CHUNK_SIZE):
+                    out.write(chunk)
+            os.replace(tmp_name, dst_path)
+        except BaseException:
+            Path(tmp_name).unlink(missing_ok=True)
+            raise
+        meta = {
+            "key": destination,
+            "size": head.size,
+            "content_type": head.content_type,
+            "sha256": head.sha256,
+            "etag": head.etag,
+        }
+        self._write_meta_sync(destination, meta)
+        return StoredObject(destination, head.size, head.content_type, head.sha256, head.etag)
+
+    async def _run(self, fn, *args):
+        """Run a sync helper in a thread and map OS errors (FR-004)."""
+        try:
+            return await asyncio.to_thread(fn, *args)
+        except PermissionError as exc:
+            raise AccessDenied("storage access denied") from exc
+        except FileNotFoundError as exc:
+            raise NotFound("storage key not found") from exc
+        except OSError as exc:
+            raise StorageUnavailable(f"storage unavailable: {exc}") from exc
+
+    # --- interface ---
+
+    async def put(
+        self,
+        key: str,
+        data: bytes | AsyncIterable[bytes],
+        *,
+        content_type: str | None = None,
+    ) -> StoredObject:
+        effective = self._effective(key)
+        ctype = content_type or DEFAULT_CONTENT_TYPE
+        async with self._lock:
+            obj_path = await self._run(self._prepare_path, effective)
+            fd, tmp_name = tempfile.mkstemp(dir=obj_path.parent, prefix=".tmp-")
+            tmp_path = Path(tmp_name)
+            size = 0
+            digest = hashlib.sha256()
+            fh = os.fdopen(fd, "wb")
+            try:
+                if isinstance(data, (bytes, bytearray, memoryview)):
+                    chunks: AsyncIterable[bytes] = _single(bytes(data))
+                else:
+                    chunks = data
+                async for chunk in chunks:
+                    payload = bytes(chunk)
+                    digest.update(payload)
+                    size += len(payload)
+                    await asyncio.to_thread(fh.write, payload)
+                await asyncio.to_thread(fh.close)
+                fh = None
+                await asyncio.to_thread(os.replace, tmp_path, obj_path)
+            except BaseException:
+                if fh is not None:
+                    await asyncio.to_thread(fh.close)
+                await asyncio.to_thread(tmp_path.unlink, missing_ok=True)
+                raise
+            meta = {
+                "key": effective,
+                "size": size,
+                "content_type": ctype,
+                "sha256": digest.hexdigest(),
+                "etag": digest.hexdigest(),
+            }
+            try:
+                await asyncio.to_thread(self._write_meta_sync, effective, meta)
+            except PermissionError as exc:
+                raise AccessDenied(f"storage access denied for key {effective!r}") from exc
+            except OSError as exc:
+                raise _unavailable(effective, exc) from exc
+            return StoredObject(effective, size, ctype, digest.hexdigest(), digest.hexdigest())
+
+    def get(self, key: str, *, chunk_size: int = DEFAULT_CHUNK_SIZE) -> AsyncIterator[bytes]:
+        effective = self._effective(key)
+        if chunk_size <= 0:
+            raise ValueError("chunk_size must be positive")
+        return _LocalIterator(self, effective, chunk_size)
+
+    def open(
+        self, key: str, *, chunk_size: int = DEFAULT_CHUNK_SIZE
+    ) -> AbstractAsyncContextManager[AsyncIterator[bytes]]:
+        effective = self._effective(key)
+        if chunk_size <= 0:
+            raise ValueError("chunk_size must be positive")
+        return _LocalOpen(self, effective, chunk_size)
+
+    async def head(self, key: str) -> StoredObject:
+        return await self._run(self._head_sync, self._effective(key))
+
+    async def exists(self, key: str) -> bool:
+        try:
+            await self.head(key)
+        except NotFound:
+            return False
+        return True
+
+    async def delete(self, key: str) -> None:
+        effective = self._effective(key)
+        async with self._lock:
+            await self._run(self._delete_sync, effective)
+
+    async def delete_prefix(self, prefix: str) -> int:
+        effective = self._effective_prefix(prefix)
+        async with self._lock:
+            keys = await self._run(self._scan_keys_sync)
+            matched = [k for k in keys if k.startswith(effective)]
+            for k in matched:
+                await self._run(self._delete_sync, k)
+            return len(matched)
+
+    async def list(
+        self,
+        prefix: str = "",
+        *,
+        page_size: int = DEFAULT_PAGE_SIZE,
+        cursor: str | None = None,
+    ) -> ListPage:
+        if page_size <= 0:
+            raise ValueError("page_size must be positive")
+        effective = self._effective_prefix(prefix)
+        keys = await self._run(self._scan_keys_sync)
+        keys = sorted(k for k in keys if k.startswith(effective))
+        if cursor is not None:
+            keys = [k for k in keys if k > cursor]
+        page_keys = keys[:page_size]
+
+        def _objects(ks: list[str]) -> list[StoredObject]:
+            return [self._head_sync(k) for k in ks]
+
+        items = await self._run(_objects, page_keys)
+        next_cursor = page_keys[-1] if len(keys) > page_size else None
+        return ListPage(items, next_cursor)
+
+    async def copy(self, source_key: str, destination_key: str) -> StoredObject:
+        source = self._effective(source_key)
+        destination = self._effective(destination_key)
+        async with self._lock:
+            return await self._run(self._copy_sync, source, destination)
+
+
+async def _single(payload: bytes) -> AsyncIterator[bytes]:
+    yield payload
+
+
+class _LocalIterator:
+    """Async iterator over an open file; exhausting or aclose() releases it."""
+
+    def __init__(self, adapter: LocalStorageAdapter, effective: str, chunk_size: int) -> None:
+        self._adapter = adapter
+        self._effective = effective
+        self._chunk_size = chunk_size
+        self._file: BinaryIO | None = None
+
+    def __aiter__(self) -> _LocalIterator:
+        return self
+
+    async def _ensure_open(self) -> BinaryIO:
+        if self._file is None:
+            self._file = await asyncio.to_thread(self._adapter._open_sync, self._effective)
+        return self._file
+
+    async def __anext__(self) -> bytes:
+        fh = await self._ensure_open()
+        chunk = await asyncio.to_thread(fh.read, self._chunk_size)
+        if not chunk:
+            await self.aclose()
+            raise StopAsyncIteration
+        return chunk
+
+    async def aclose(self) -> None:
+        if self._file is not None:
+            fh, self._file = self._file, None
+            await asyncio.to_thread(fh.close)
+
+
+class _LocalOpen(AbstractAsyncContextManager):
+    def __init__(self, adapter: LocalStorageAdapter, effective: str, chunk_size: int) -> None:
+        self._iterator = _LocalIterator(adapter, effective, chunk_size)
+
+    async def __aenter__(self) -> AsyncIterator[bytes]:
+        await self._iterator._ensure_open()
+        return self._iterator
+
+    async def __aexit__(self, *exc) -> None:
+        await self._iterator.aclose()
