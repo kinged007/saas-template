@@ -76,6 +76,39 @@ async def test_open_releases_on_exit_before_exhaustion(storage):
     assert await _join(storage.get("k")) == b"0123456789"
 
 
+async def test_local_get_iterator_releases_file_on_read_error(tmp_path, monkeypatch):
+    class _FailingReader:
+        def __init__(self):
+            self.closed = False
+
+        def read(self, size=-1):
+            raise OSError("read boom")
+
+        def close(self):
+            self.closed = True
+
+    adapter = _make("local", tmp_path)
+    await adapter.put("k", b"0123456789")
+    failing = _FailingReader()
+    monkeypatch.setattr(LocalStorageAdapter, "_open_sync", lambda self, key: failing)
+    iterator = adapter.get("k")
+    with pytest.raises(OSError, match="read boom"):
+        await iterator.__anext__()
+    assert failing.closed is True
+    assert iterator._file is None
+
+
+async def test_local_get_iterator_aclose_releases_on_early_exit(tmp_path):
+    adapter = _make("local", tmp_path)
+    await adapter.put("k", b"0123456789")
+    iterator = adapter.get("k", chunk_size=2)
+    assert await iterator.__anext__() == b"01"
+    assert iterator._file is not None
+    await iterator.aclose()
+    assert iterator._file is None
+    assert await _join(adapter.get("k")) == b"0123456789"
+
+
 async def test_head_exists_and_idempotent_delete(storage):
     assert await storage.exists("k") is False
     with pytest.raises(NotFound):

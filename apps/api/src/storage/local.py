@@ -413,7 +413,14 @@ class _LocalIterator:
 
     async def __anext__(self) -> bytes:
         fh = await self._ensure_open()
-        chunk = await asyncio.to_thread(fh.read, self._chunk_size)
+        try:
+            chunk = await asyncio.to_thread(fh.read, self._chunk_size)
+        except Exception:
+            try:
+                await self.aclose()
+            except Exception:
+                pass
+            raise
         if not chunk:
             await self.aclose()
             raise StopAsyncIteration
