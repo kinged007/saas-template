@@ -44,7 +44,7 @@ _META_PLAIN_TREE = "meta-plain"
 _META_HASHED_TREE = "meta-hashed"
 
 
-def _unavailable(key: str, exc: OSError) -> StorageUnavailable:
+def _unavailable(key: str, exc: Exception) -> StorageUnavailable:
     return StorageUnavailable(f"storage unavailable for key {key!r}: {exc}")
 
 
@@ -147,9 +147,9 @@ class LocalStorageAdapter(StorageAdapter):
                 key = meta.get("key")
                 if not isinstance(key, str) or not key:
                     continue
-                if key.startswith("/") or "\x00" in key or ".." in key:
-                    continue
-                if any(part in ("", ".", "..") for part in key.split("/")):
+                try:
+                    self.validate_effective_key(key)
+                except ValueError:
                     continue
                 # The sidecar must sit at the exact path this key maps to;
                 # for hashed entries the key comes from the sidecar itself.
@@ -201,6 +201,8 @@ class LocalStorageAdapter(StorageAdapter):
             raise NotFound("storage key not found") from exc
         except OSError as exc:
             raise StorageUnavailable(f"storage unavailable: {exc}") from exc
+        except ValueError as exc:
+            raise StorageUnavailable(f"storage unavailable: {exc}") from exc
 
     # --- interface ---
 
@@ -214,42 +216,54 @@ class LocalStorageAdapter(StorageAdapter):
         effective = self._effective(key)
         ctype = content_type or DEFAULT_CONTENT_TYPE
         async with self._lock:
-            obj_path = await self._run(self._prepare_path, effective)
-            fd, tmp_name = tempfile.mkstemp(dir=obj_path.parent, prefix=".tmp-")
-            tmp_path = Path(tmp_name)
+            fh = None
+            tmp_path: Path | None = None
             size = 0
             digest = hashlib.sha256()
-            fh = os.fdopen(fd, "wb")
             try:
-                if isinstance(data, (bytes, bytearray, memoryview)):
-                    chunks: AsyncIterable[bytes] = _single(bytes(data))
-                else:
-                    chunks = data
-                async for chunk in chunks:
-                    payload = bytes(chunk)
-                    digest.update(payload)
-                    size += len(payload)
-                    await asyncio.to_thread(fh.write, payload)
-                await asyncio.to_thread(fh.close)
-                fh = None
-                await asyncio.to_thread(os.replace, tmp_path, obj_path)
-            except BaseException:
-                if fh is not None:
+                try:
+                    obj_path = await self._run(self._prepare_path, effective)
+                    fd, tmp_name = await asyncio.to_thread(
+                        lambda: tempfile.mkstemp(dir=obj_path.parent, prefix=".tmp-")
+                    )
+                    tmp_path = Path(tmp_name)
+                    fh = await asyncio.to_thread(os.fdopen, fd, "wb")
+                    if isinstance(data, (bytes, bytearray, memoryview)):
+                        chunks: AsyncIterable[bytes] = _single(bytes(data))
+                    else:
+                        chunks = data
+                    async for chunk in chunks:
+                        payload = bytes(chunk)
+                        digest.update(payload)
+                        size += len(payload)
+                        await asyncio.to_thread(fh.write, payload)
                     await asyncio.to_thread(fh.close)
-                await asyncio.to_thread(tmp_path.unlink, missing_ok=True)
-                raise
-            meta = {
-                "key": effective,
-                "size": size,
-                "content_type": ctype,
-                "sha256": digest.hexdigest(),
-                "etag": digest.hexdigest(),
-            }
-            try:
-                await asyncio.to_thread(self._write_meta_sync, effective, meta)
+                    fh = None
+                    await asyncio.to_thread(os.replace, tmp_path, obj_path)
+                    meta = {
+                        "key": effective,
+                        "size": size,
+                        "content_type": ctype,
+                        "sha256": digest.hexdigest(),
+                        "etag": digest.hexdigest(),
+                    }
+                    await asyncio.to_thread(self._write_meta_sync, effective, meta)
+                except BaseException:
+                    if fh is not None:
+                        try:
+                            await asyncio.to_thread(fh.close)
+                        except Exception:
+                            pass
+                        fh = None
+                    if tmp_path is not None:
+                        try:
+                            await asyncio.to_thread(tmp_path.unlink, missing_ok=True)
+                        except Exception:
+                            pass
+                    raise
             except PermissionError as exc:
                 raise AccessDenied(f"storage access denied for key {effective!r}") from exc
-            except OSError as exc:
+            except (OSError, ValueError) as exc:
                 raise _unavailable(effective, exc) from exc
             return StoredObject(effective, size, ctype, digest.hexdigest(), digest.hexdigest())
 

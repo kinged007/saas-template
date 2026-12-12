@@ -109,16 +109,30 @@ class StorageAdapter(ABC):
         self.max_key_length = max_key_length
         self.signed_ttl_seconds = signed_ttl_seconds
 
+    def validate_effective_key(self, effective_key: str) -> str:
+        """Validate an already-prefixed key's shape, without a length limit.
+
+        Signed-download tokens carry effective keys, which may exceed the
+        logical-key length limit once the prefix is applied.
+        """
+        if not isinstance(effective_key, str) or not effective_key:
+            raise ValueError("storage key must not be empty")
+        if "\x00" in effective_key:
+            raise ValueError("storage key must not contain a NUL byte")
+        if effective_key.startswith("/"):
+            raise ValueError(f"storage key must not start with '/': {effective_key!r}")
+        if ".." in effective_key:
+            raise ValueError(f"storage key must not contain '..': {effective_key!r}")
+        if any(part in ("", ".", "..") for part in effective_key.split("/")):
+            raise ValueError(f"storage key has an invalid component: {effective_key!r}")
+        return effective_key
+
     def validate_key(self, key: str) -> str:
         if not isinstance(key, str) or not key:
             raise ValueError("storage key must not be empty")
         if len(key) > self.max_key_length:
             raise ValueError(f"storage key longer than {self.max_key_length} characters")
-        if key.startswith("/"):
-            raise ValueError(f"storage key must not start with '/': {key!r}")
-        if ".." in key:
-            raise ValueError(f"storage key must not contain '..': {key!r}")
-        return key
+        return self.validate_effective_key(key)
 
     def _effective(self, key: str) -> str:
         self.validate_key(key)

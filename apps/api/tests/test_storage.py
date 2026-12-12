@@ -150,6 +150,61 @@ async def test_invalid_keys_rejected(storage, bad):
         await storage.copy("ok", bad)
 
 
+async def test_multibyte_component_identical_on_both_drivers(storage):
+    # 200 chars but 400 UTF-8 bytes: over the 255-byte filesystem limit,
+    # so the local driver must take the hashed path, not raise ENAMETOOLONG.
+    key = "é" * 200
+    assert len(key.encode("utf-8")) == 400
+    obj = await storage.put(key, b"v")
+    assert obj.key == key
+    assert await _join(storage.get(key)) == b"v"
+    assert (await storage.head(key)).size == 1
+    assert [o.key for o in (await storage.list(prefix="éé")).items] == [key]
+    await storage.delete(key)
+    assert await storage.exists(key) is False
+
+
+async def test_dot_component_and_nul_keys_rejected_identically(storage):
+    for bad in ("a/./b", ".", "./a", "a/.", "a\x00b", "a//b", "a/"):
+        with pytest.raises(ValueError):
+            await storage.put(bad, b"v")
+        with pytest.raises(ValueError):
+            storage.get(bad)
+        with pytest.raises(ValueError):
+            storage.open(bad)
+        with pytest.raises(ValueError):
+            await storage.head(bad)
+
+
+async def test_local_put_os_errors_map_to_typed_errors(tmp_path, monkeypatch):
+    from src.storage import local as local_module
+
+    adapter = _make("local", tmp_path)
+    await adapter.put("k", b"v")
+
+    def denied(*args, **kwargs):
+        raise PermissionError("denied")
+
+    monkeypatch.setattr(local_module.os, "replace", denied)
+    with pytest.raises(AccessDenied):
+        await adapter.put("k", b"new")
+
+    def broken(*args, **kwargs):
+        raise OSError(28, "no space left on device")
+
+    monkeypatch.setattr(local_module.os, "replace", broken)
+    with pytest.raises(StorageUnavailable):
+        await adapter.put("k", b"new")
+
+    def bad_value(*args, **kwargs):
+        raise ValueError("embedded null byte")
+
+    monkeypatch.setattr(local_module.os, "replace", bad_value)
+    with pytest.raises(StorageUnavailable):
+        await adapter.put("k", b"new")
+    assert await _join(adapter.get("k")) == b"v"
+
+
 async def test_key_at_exactly_1024_accepted(storage):
     key = "k" * 1024  # single component longer than any filesystem limit
     obj = await storage.put(key, b"v")
