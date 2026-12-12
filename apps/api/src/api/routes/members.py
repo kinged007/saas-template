@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi import APIRouter, Depends, Request, Response, status
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -13,6 +13,7 @@ from src.api.deps import (
     get_current_workspace_id,
     require_permission,
 )
+from src.api.errors import api_error
 from src.core.dates import iso_or_none
 from src.core.permissions import MEMBER_DELETE, MEMBER_READ, MEMBER_UPDATE
 from src.db.session import get_db
@@ -88,7 +89,7 @@ async def list_members(
             stmt, WorkspaceMember, spec, sortable=_MEMBER_SORTABLE, filterable=_MEMBER_FILTERABLE
         )
     except InvalidQuery as exc:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from None
+        raise api_error(status.HTTP_422_UNPROCESSABLE_ENTITY, exc) from None
     count = await db.execute(select(func.count()).select_from(stmt.order_by(None).subquery()))
     total = count.scalar_one()
     if not spec.sort_by:
@@ -119,11 +120,11 @@ async def set_member_role(
             ip_address=request.client.host if request.client else None,
         )
     except WorkspaceForbidden as exc:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, str(exc)) from None
+        raise api_error(status.HTTP_403_FORBIDDEN, exc) from None
     except WorkspaceConflict as exc:
-        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from None
+        raise api_error(status.HTTP_409_CONFLICT, exc) from None
     except WorkspaceError as exc:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from None
+        raise api_error(status.HTTP_404_NOT_FOUND, exc) from None
     return {"id": member.id, "role_id": member.role_id}
 
 
@@ -145,11 +146,11 @@ async def suspend_member(
             ip_address=request.client.host if request.client else None,
         )
     except WorkspaceForbidden as exc:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, str(exc)) from None
+        raise api_error(status.HTTP_403_FORBIDDEN, exc) from None
     except WorkspaceConflict as exc:
-        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from None
+        raise api_error(status.HTTP_409_CONFLICT, exc) from None
     except WorkspaceError as exc:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from None
+        raise api_error(status.HTTP_404_NOT_FOUND, exc) from None
     return {"id": member.id, "status": member.status}
 
 
@@ -171,11 +172,11 @@ async def reactivate_member(
             ip_address=request.client.host if request.client else None,
         )
     except WorkspaceForbidden as exc:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, str(exc)) from None
+        raise api_error(status.HTTP_403_FORBIDDEN, exc) from None
     except WorkspaceConflict as exc:
-        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from None
+        raise api_error(status.HTTP_409_CONFLICT, exc) from None
     except WorkspaceError as exc:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from None
+        raise api_error(status.HTTP_404_NOT_FOUND, exc) from None
     return {"id": member.id, "status": member.status}
 
 
@@ -197,4 +198,4 @@ async def remove_member(
             ip_address=request.client.host if request.client else None,
         )
     except WorkspaceError as exc:
-        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from None
+        raise api_error(status.HTTP_409_CONFLICT, exc) from None
