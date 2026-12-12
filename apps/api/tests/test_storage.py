@@ -313,6 +313,41 @@ async def test_signed_and_public_url_shapes(storage):
     assert storage.public_url("doc.pdf") == "/doc.pdf"
 
 
+def test_verify_download_token_requires_exp_and_download_type():
+    import jwt
+
+    from src.settings import settings
+    from src.storage.base import mint_download_token, verify_download_token
+
+    minted = mint_download_token("doc.pdf", expires_seconds=900, download_name="r.pdf")
+    claims = verify_download_token(minted)
+    assert claims["key"] == "doc.pdf"
+    assert claims["type"] == "storage_download"
+    assert claims["exp"] > int(time.time())
+
+    no_exp = jwt.encode(
+        {"key": "doc.pdf", "type": "storage_download"}, settings.secret_key, algorithm="HS256"
+    )
+    with pytest.raises(jwt.InvalidTokenError):
+        verify_download_token(no_exp)
+
+    wrong_type = jwt.encode(
+        {"key": "doc.pdf", "type": "access", "exp": int(time.time()) + 900},
+        settings.secret_key,
+        algorithm="HS256",
+    )
+    with pytest.raises(jwt.InvalidTokenError):
+        verify_download_token(wrong_type)
+
+    no_type = jwt.encode(
+        {"key": "doc.pdf", "exp": int(time.time()) + 900},
+        settings.secret_key,
+        algorithm="HS256",
+    )
+    with pytest.raises(jwt.InvalidTokenError):
+        verify_download_token(no_type)
+
+
 async def test_public_url_composes_base_url(tmp_path):
     for driver in ("local", "memory"):
         adapter = _make(driver, tmp_path / driver, public_base_url="https://cdn.example.com/files/")

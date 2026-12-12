@@ -88,7 +88,10 @@ def mint_download_token(
 
 def verify_download_token(token: str) -> dict[str, Any]:
     """Decode a signed download token; raises `jwt.InvalidTokenError`."""
-    return jwt.decode(token, _secret_key(), algorithms=["HS256"])
+    claims = jwt.decode(token, _secret_key(), algorithms=["HS256"], options={"require": ["exp"]})
+    if claims.get("type") != "storage_download":
+        raise jwt.InvalidTokenError("not a storage download token")
+    return claims
 
 
 class StorageAdapter(ABC):
