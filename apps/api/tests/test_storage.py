@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import os
 import time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 import pytest
 
@@ -425,6 +428,130 @@ async def test_concurrent_writes_two_handles_same_root_leave_consistent_pair(tmp
         assert (await first.head("k")).sha256 == hashlib.sha256(data).hexdigest()
         assert (await second.head("k")).sha256 == hashlib.sha256(data).hexdigest()
         assert await _join(second.get("k")) == data
+
+
+def _watch_lock_queue(monkeypatch, threshold: int) -> asyncio.Event:
+    """Signal once `threshold` non-blocking lock attempts have failed (queued)."""
+    loop = asyncio.get_running_loop()
+    original = LocalStorageAdapter._try_acquire_root_lock
+    queued = asyncio.Event()
+    state = {"attempts": 0}
+
+    def spy(self):
+        fd = original(self)
+        if fd is None:
+            state["attempts"] += 1
+            if state["attempts"] >= threshold:
+                loop.call_soon_threadsafe(queued.set)
+        return fd
+
+    monkeypatch.setattr(LocalStorageAdapter, "_try_acquire_root_lock", spy)
+    return queued
+
+
+async def test_cancelled_queued_put_releases_lock_fd_and_root_stays_usable(tmp_path, monkeypatch):
+    import importlib.util
+
+    if importlib.util.find_spec("fcntl") is None:
+        pytest.skip("root flock needs POSIX fcntl")
+
+    root = tmp_path / "store"
+    holder = LocalStorageAdapter(root=root)
+    waiter = LocalStorageAdapter(root=root)
+    fd_dir = Path("/proc/self/fd")
+
+    def lock_fd_count() -> int | None:
+        if not fd_dir.is_dir():
+            return None
+        count = 0
+        for entry in fd_dir.iterdir():
+            try:
+                target = os.readlink(entry)
+            except OSError:
+                continue
+            if target.endswith(".storage.lock"):
+                count += 1
+        return count
+
+    baseline = lock_fd_count()
+    held_fd = holder._try_acquire_root_lock()
+    assert held_fd is not None
+    try:
+        queued = _watch_lock_queue(monkeypatch, threshold=3)
+        task = asyncio.create_task(waiter.put("k", b"waiter"))
+        await asyncio.wait_for(queued.wait(), timeout=5)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+    finally:
+        holder._release_root_lock(held_fd)
+    if baseline is not None:
+        assert lock_fd_count() == baseline
+    obj = await asyncio.wait_for(waiter.put("k", b"after"), timeout=5)
+    assert obj.sha256 == hashlib.sha256(b"after").hexdigest()
+    assert await _join(waiter.get("k")) == b"after"
+
+
+async def test_streaming_put_completes_with_waiters_on_two_thread_executor(tmp_path, monkeypatch):
+    import importlib.util
+
+    if importlib.util.find_spec("fcntl") is None:
+        pytest.skip("root flock needs POSIX fcntl")
+    loop = asyncio.get_running_loop()
+    previous_executor = loop._default_executor
+    executor = ThreadPoolExecutor(max_workers=2)
+    loop.set_default_executor(executor)
+    gate = asyncio.Event()
+    producer_waiting = asyncio.Event()
+
+    async def gated_stream():
+        yield b"chunk1-"
+        producer_waiting.set()
+        await gate.wait()
+        yield b"chunk2"
+
+    root = tmp_path / "store"
+    holder = LocalStorageAdapter(root=root)
+    first_waiter = LocalStorageAdapter(root=root)
+    second_waiter = LocalStorageAdapter(root=root)
+    waiter_one, waiter_two = b"waiter-one", b"waiter-two"
+    tasks: list[asyncio.Task] = []
+    held_fd = holder._try_acquire_root_lock()
+    assert held_fd is not None
+    try:
+        queued = _watch_lock_queue(monkeypatch, threshold=4)
+        holder_task = asyncio.create_task(holder.put("k", gated_stream()))
+        tasks.append(holder_task)
+        await asyncio.wait_for(producer_waiting.wait(), timeout=5)
+        waiter_tasks = [
+            asyncio.create_task(first_waiter.put("k", waiter_one)),
+            asyncio.create_task(second_waiter.put("k", waiter_two)),
+        ]
+        tasks.extend(waiter_tasks)
+        await asyncio.wait_for(queued.wait(), timeout=5)
+        gate.set()
+        holder._release_root_lock(held_fd)
+        held_fd = None
+        await asyncio.wait_for(asyncio.gather(holder_task, *waiter_tasks), timeout=10)
+        data = await _join(holder.get("k"))
+        assert data in (b"chunk1-chunk2", waiter_one, waiter_two)
+        assert (await holder.head("k")).sha256 == hashlib.sha256(data).hexdigest()
+    finally:
+        gate.set()
+        if held_fd is not None:
+            holder._release_root_lock(held_fd)
+        pending = [task for task in tasks if not task.done()]
+        for task in pending:
+            task.cancel()
+        if pending:
+            await asyncio.gather(*pending, return_exceptions=True)
+        if previous_executor is not None:
+            loop.set_default_executor(previous_executor)
+        else:
+            loop.set_default_executor(
+                ThreadPoolExecutor(max_workers=min(32, (os.cpu_count() or 1) + 4))
+            )
+        executor.shutdown(wait=True)
 
 
 # AC-6 factory

@@ -8,7 +8,9 @@ maps under `hashed/`/`meta-hashed/`. A key with any component over 200
 UTF-8 bytes (a 1024-char key is legal but exceeds the 255-byte component
 limit) maps to a hashed, sharded path; the sidecar still carries the
 exact key, so get/exists/delete/list/delete_prefix/copy keep identical
-semantics. All sync file I/O runs via `asyncio.to_thread`.
+semantics. All sync file I/O runs via `asyncio.to_thread`, except the
+instantaneous flock unlock+close on lock release, which runs inline so a
+cancelled task cannot skip it.
 """
 
 from __future__ import annotations
@@ -48,6 +50,8 @@ _HASHED_TREE = "hashed"
 _META_PLAIN_TREE = "meta-plain"
 _META_HASHED_TREE = "meta-hashed"
 _LOCK_FILE = ".storage.lock"
+_LOCK_RETRY_INITIAL_SECONDS = 0.001
+_LOCK_RETRY_MAX_SECONDS = 0.02
 
 
 def _unavailable(key: str, exc: Exception) -> StorageUnavailable:
@@ -70,11 +74,15 @@ class LocalStorageAdapter(StorageAdapter):
 
     # --- cross-handle mutation lock (sync helpers run in threads) ---
 
-    def _acquire_root_lock(self) -> int:
+    def _try_acquire_root_lock(self) -> int | None:
+        # One short non-blocking attempt; the caller owns the returned fd.
         fd = os.open(self.root / _LOCK_FILE, os.O_CREAT | os.O_RDWR, 0o644)
         try:
             assert fcntl is not None
-            fcntl.flock(fd, fcntl.LOCK_EX)
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            os.close(fd)
+            return None
         except BaseException:
             os.close(fd)
             raise
@@ -82,10 +90,47 @@ class LocalStorageAdapter(StorageAdapter):
 
     def _release_root_lock(self, fd: int) -> None:
         try:
-            assert fcntl is not None
-            fcntl.flock(fd, fcntl.LOCK_UN)
+            if fcntl is not None:
+                try:
+                    fcntl.flock(fd, fcntl.LOCK_UN)
+                except OSError:
+                    pass
         finally:
             os.close(fd)
+
+    async def _acquire_root_lock_cancellable(self) -> int:
+        # Retry non-blocking attempts with sleeps between them, so no executor
+        # thread blocks in flock and cancellation owns the fd: an in-flight
+        # attempt is drained before its fd (if any) is closed in the finally.
+        fd: int | None = None
+        acquired = False
+        try:
+            delay = _LOCK_RETRY_INITIAL_SECONDS
+            while True:
+                attempt = asyncio.ensure_future(asyncio.to_thread(self._try_acquire_root_lock))
+                try:
+                    fd = await asyncio.shield(attempt)
+                except asyncio.CancelledError:
+                    while not attempt.done():
+                        try:
+                            await asyncio.shield(attempt)
+                        except asyncio.CancelledError:
+                            continue
+                        except Exception:
+                            break
+                    if attempt.done() and not attempt.cancelled() and attempt.exception() is None:
+                        fd = attempt.result()
+                    raise
+                if fd is not None:
+                    acquired = True
+                    return fd
+                await asyncio.sleep(delay)
+                delay = min(delay * 2, _LOCK_RETRY_MAX_SECONDS)
+        finally:
+            if not acquired and fd is not None:
+                # Unlock+close are instantaneous syscalls; run them inline so
+                # cleanup still happens when the acquiring task is cancelled.
+                self._release_root_lock(fd)
 
     @asynccontextmanager
     async def _mutation_lock(self):
@@ -95,7 +140,7 @@ class LocalStorageAdapter(StorageAdapter):
                 yield
                 return
             try:
-                fd = await asyncio.to_thread(self._acquire_root_lock)
+                fd = await self._acquire_root_lock_cancellable()
             except PermissionError as exc:
                 raise AccessDenied("storage access denied") from exc
             except OSError as exc:
@@ -103,10 +148,7 @@ class LocalStorageAdapter(StorageAdapter):
             try:
                 yield
             finally:
-                try:
-                    await asyncio.to_thread(self._release_root_lock, fd)
-                except Exception:
-                    pass
+                self._release_root_lock(fd)
 
     # --- path mapping (sync, pure) ---
 
@@ -261,57 +303,59 @@ class LocalStorageAdapter(StorageAdapter):
     ) -> StoredObject:
         effective = self._effective(key)
         ctype = content_type or DEFAULT_CONTENT_TYPE
-        async with self._mutation_lock():
-            fh = None
-            tmp_path: Path | None = None
-            size = 0
-            digest = hashlib.sha256()
+        fh = None
+        tmp_path: Path | None = None
+        size = 0
+        digest = hashlib.sha256()
+        try:
             try:
-                try:
-                    obj_path = await self._run(self._prepare_path, effective)
-                    fd, tmp_name = await asyncio.to_thread(
-                        lambda: tempfile.mkstemp(dir=obj_path.parent, prefix=".tmp-")
-                    )
-                    tmp_path = Path(tmp_name)
-                    fh = await asyncio.to_thread(os.fdopen, fd, "wb")
-                    if isinstance(data, (bytes, bytearray, memoryview)):
-                        chunks: AsyncIterable[bytes] = _single(bytes(data))
-                    else:
-                        chunks = data
-                    async for chunk in chunks:
-                        payload = bytes(chunk)
-                        digest.update(payload)
-                        size += len(payload)
-                        await asyncio.to_thread(fh.write, payload)
-                    await asyncio.to_thread(fh.close)
-                    fh = None
+                obj_path = await self._run(self._prepare_path, effective)
+                fd, tmp_name = await asyncio.to_thread(
+                    lambda: tempfile.mkstemp(dir=obj_path.parent, prefix=".tmp-")
+                )
+                tmp_path = Path(tmp_name)
+                fh = await asyncio.to_thread(os.fdopen, fd, "wb")
+                if isinstance(data, (bytes, bytearray, memoryview)):
+                    chunks: AsyncIterable[bytes] = _single(bytes(data))
+                else:
+                    chunks = data
+                async for chunk in chunks:
+                    payload = bytes(chunk)
+                    digest.update(payload)
+                    size += len(payload)
+                    await asyncio.to_thread(fh.write, payload)
+                await asyncio.to_thread(fh.close)
+                fh = None
+                meta = {
+                    "key": effective,
+                    "size": size,
+                    "content_type": ctype,
+                    "sha256": digest.hexdigest(),
+                    "etag": digest.hexdigest(),
+                }
+                # Staging above consumed the stream outside the lock; the
+                # lock covers only the atomic replace + sidecar write pair.
+                async with self._mutation_lock():
                     await asyncio.to_thread(os.replace, tmp_path, obj_path)
-                    meta = {
-                        "key": effective,
-                        "size": size,
-                        "content_type": ctype,
-                        "sha256": digest.hexdigest(),
-                        "etag": digest.hexdigest(),
-                    }
                     await asyncio.to_thread(self._write_meta_sync, effective, meta)
-                except BaseException:
-                    if fh is not None:
-                        try:
-                            await asyncio.to_thread(fh.close)
-                        except Exception:
-                            pass
-                        fh = None
-                    if tmp_path is not None:
-                        try:
-                            await asyncio.to_thread(tmp_path.unlink, missing_ok=True)
-                        except Exception:
-                            pass
-                    raise
-            except PermissionError as exc:
-                raise AccessDenied(f"storage access denied for key {effective!r}") from exc
-            except (OSError, ValueError) as exc:
-                raise _unavailable(effective, exc) from exc
-            return StoredObject(effective, size, ctype, digest.hexdigest(), digest.hexdigest())
+            except BaseException:
+                if fh is not None:
+                    try:
+                        await asyncio.to_thread(fh.close)
+                    except Exception:
+                        pass
+                    fh = None
+                if tmp_path is not None:
+                    try:
+                        await asyncio.to_thread(tmp_path.unlink, missing_ok=True)
+                    except Exception:
+                        pass
+                raise
+        except PermissionError as exc:
+            raise AccessDenied(f"storage access denied for key {effective!r}") from exc
+        except (OSError, ValueError) as exc:
+            raise _unavailable(effective, exc) from exc
+        return StoredObject(effective, size, ctype, digest.hexdigest(), digest.hexdigest())
 
     def get(self, key: str, *, chunk_size: int = DEFAULT_CHUNK_SIZE) -> AsyncIterator[bytes]:
         effective = self._effective(key)
