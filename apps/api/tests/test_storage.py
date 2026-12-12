@@ -344,6 +344,21 @@ async def test_concurrent_writes_leave_one_complete_value(storage):
     assert (await storage.head("k")).sha256 == hashlib.sha256(data).hexdigest()
 
 
+async def test_concurrent_writes_two_handles_same_root_leave_consistent_pair(tmp_path):
+    root = tmp_path / "store"
+    first = LocalStorageAdapter(root=root)
+    second = LocalStorageAdapter(root=root)
+    for trial in range(6):
+        a = (f"A{trial}-".encode()) * 1000
+        b = (f"B{trial}-".encode()) * 1000
+        await asyncio.gather(first.put("k", a), second.put("k", b))
+        data = await _join(first.get("k"))
+        assert data in (a, b)
+        assert (await first.head("k")).sha256 == hashlib.sha256(data).hexdigest()
+        assert (await second.head("k")).sha256 == hashlib.sha256(data).hexdigest()
+        assert await _join(second.get("k")) == data
+
+
 # AC-6 factory
 
 

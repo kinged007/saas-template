@@ -19,7 +19,12 @@ import json
 import os
 import tempfile
 from collections.abc import AsyncIterable, AsyncIterator
-from contextlib import AbstractAsyncContextManager
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
+
+try:
+    import fcntl
+except ImportError:  # pragma: no cover - non-POSIX fallback
+    fcntl = None  # type: ignore[assignment]
 from pathlib import Path
 from typing import BinaryIO
 
@@ -42,6 +47,7 @@ _OBJECTS_TREE = "objects"
 _HASHED_TREE = "hashed"
 _META_PLAIN_TREE = "meta-plain"
 _META_HASHED_TREE = "meta-hashed"
+_LOCK_FILE = ".storage.lock"
 
 
 def _unavailable(key: str, exc: Exception) -> StorageUnavailable:
@@ -61,6 +67,46 @@ class LocalStorageAdapter(StorageAdapter):
             raise StorageUnavailable(f"storage directory unusable: {self.root}: {exc}") from exc
         if not self.root.is_dir():
             raise StorageUnavailable(f"storage directory unusable: {self.root}")
+
+    # --- cross-handle mutation lock (sync helpers run in threads) ---
+
+    def _acquire_root_lock(self) -> int:
+        fd = os.open(self.root / _LOCK_FILE, os.O_CREAT | os.O_RDWR, 0o644)
+        try:
+            assert fcntl is not None
+            fcntl.flock(fd, fcntl.LOCK_EX)
+        except BaseException:
+            os.close(fd)
+            raise
+        return fd
+
+    def _release_root_lock(self, fd: int) -> None:
+        try:
+            assert fcntl is not None
+            fcntl.flock(fd, fcntl.LOCK_UN)
+        finally:
+            os.close(fd)
+
+    @asynccontextmanager
+    async def _mutation_lock(self):
+        """Per-instance lock plus a root file lock shared across handles."""
+        async with self._lock:
+            if fcntl is None:
+                yield
+                return
+            try:
+                fd = await asyncio.to_thread(self._acquire_root_lock)
+            except PermissionError as exc:
+                raise AccessDenied("storage access denied") from exc
+            except OSError as exc:
+                raise StorageUnavailable(f"storage unavailable: {exc}") from exc
+            try:
+                yield
+            finally:
+                try:
+                    await asyncio.to_thread(self._release_root_lock, fd)
+                except Exception:
+                    pass
 
     # --- path mapping (sync, pure) ---
 
@@ -215,7 +261,7 @@ class LocalStorageAdapter(StorageAdapter):
     ) -> StoredObject:
         effective = self._effective(key)
         ctype = content_type or DEFAULT_CONTENT_TYPE
-        async with self._lock:
+        async with self._mutation_lock():
             fh = None
             tmp_path: Path | None = None
             size = 0
@@ -302,12 +348,12 @@ class LocalStorageAdapter(StorageAdapter):
 
     async def delete(self, key: str) -> None:
         effective = self._effective(key)
-        async with self._lock:
+        async with self._mutation_lock():
             await self._run(self._delete_sync, effective)
 
     async def delete_prefix(self, prefix: str) -> int:
         effective = self._effective_prefix(prefix)
-        async with self._lock:
+        async with self._mutation_lock():
             keys = await self._run(self._scan_keys_sync)
             matched = [k for k in keys if k.startswith(effective)]
             for k in matched:
@@ -340,7 +386,7 @@ class LocalStorageAdapter(StorageAdapter):
     async def copy(self, source_key: str, destination_key: str) -> StoredObject:
         source = self._effective(source_key)
         destination = self._effective(destination_key)
-        async with self._lock:
+        async with self._mutation_lock():
             return await self._run(self._copy_sync, source, destination)
 
 
