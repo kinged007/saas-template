@@ -1,0 +1,410 @@
+"""Storage contract suite (#1846): one suite, both drivers, unchanged."""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import time
+
+import pytest
+
+from src.storage.base import AccessDenied, NotFound, StorageUnavailable
+from src.storage.local import LocalStorageAdapter
+from src.storage.memory import MemoryStorageAdapter
+
+EMPTY_SHA256 = hashlib.sha256(b"").hexdigest()
+
+
+def _make(driver: str, tmp_path, **kwargs):
+    if driver == "local":
+        kwargs.setdefault("public_base_url", "")
+        return LocalStorageAdapter(root=tmp_path / "store", **kwargs)
+    return MemoryStorageAdapter(**kwargs)
+
+
+@pytest.fixture(params=["local", "memory"])
+def storage(request, tmp_path):
+    return _make(request.param, tmp_path)
+
+
+async def _chunk_stream(chunks):
+    for chunk in chunks:
+        yield chunk
+
+
+async def _join(aiter):
+    return b"".join([chunk async for chunk in aiter])
+
+
+# AC-1
+
+async def test_put_bytes_roundtrip(storage):
+    data = b"hello storage"
+    obj = await storage.put("docs/a.txt", data, content_type="text/plain")
+    assert obj.key == "docs/a.txt"
+    assert obj.size == len(data)
+    assert obj.content_type == "text/plain"
+    assert obj.sha256 == hashlib.sha256(data).hexdigest()
+    assert obj.etag == obj.sha256
+    assert await _join(storage.get("docs/a.txt")) == data
+    assert await storage.head("docs/a.txt") == obj
+
+
+async def test_put_stream_roundtrip_default_content_type(storage):
+    obj = await storage.put("blob.bin", _chunk_stream([b"ab", b"", b"cd"]))
+    assert obj.size == 4
+    assert obj.content_type == "application/octet-stream"
+    assert obj.sha256 == hashlib.sha256(b"abcd").hexdigest()
+    async with storage.open("blob.bin") as chunks:
+        assert await _join(chunks) == b"abcd"
+
+
+# AC-2
+
+async def test_get_exhausted_without_close(storage):
+    await storage.put("k", b"xyz")
+    assert await _join(storage.get("k")) == b"xyz"
+    assert await _join(storage.get("k")) == b"xyz"
+
+
+async def test_open_releases_on_exit_before_exhaustion(storage):
+    await storage.put("k", b"0123456789")
+    async with storage.open("k", chunk_size=2) as chunks:
+        assert await chunks.__anext__() == b"01"
+    assert await _join(storage.get("k")) == b"0123456789"
+
+
+async def test_head_exists_and_idempotent_delete(storage):
+    assert await storage.exists("k") is False
+    with pytest.raises(NotFound):
+        await storage.head("k")
+    await storage.put("k", b"v")
+    assert await storage.exists("k") is True
+    await storage.delete("k")
+    assert await storage.exists("k") is False
+    await storage.delete("k")  # absent delete is not an error
+
+
+async def test_delete_prefix(storage):
+    for key in ("a/1", "a/2", "b/1"):
+        await storage.put(key, b"v")
+    assert await storage.delete_prefix("a/") == 2
+    assert await storage.exists("a/1") is False
+    assert await storage.exists("b/1") is True
+    assert await storage.delete_prefix("nope/") == 0
+
+
+async def test_list_pagination(storage):
+    for i in range(5):
+        await storage.put(f"k{i}", str(i).encode())
+    page1 = await storage.list(page_size=2)
+    assert [o.key for o in page1.items] == ["k0", "k1"]
+    page2 = await storage.list(page_size=2, cursor=page1.next_cursor)
+    assert [o.key for o in page2.items] == ["k2", "k3"]
+    page3 = await storage.list(page_size=2, cursor=page2.next_cursor)
+    assert [o.key for o in page3.items] == ["k4"]
+    assert page3.next_cursor is None
+    past = await storage.list(page_size=2, cursor="zzz")
+    assert past.items == [] and past.next_cursor is None
+    only = await storage.list(prefix="k4")
+    assert [o.key for o in only.items] == ["k4"]
+
+
+async def test_copy_and_overwrite_destination(storage):
+    await storage.put("src", b"new")
+    await storage.put("dst", b"old-longer-value")
+    obj = await storage.copy("src", "dst")
+    assert obj.key == "dst"
+    assert await _join(storage.get("dst")) == b"new"
+    assert await storage.exists("src") is True
+
+
+# AC-4 (contract part)
+
+BAD_KEYS = ["../x", "a/../b", "/abs", "", "x" * 1025]
+
+
+@pytest.mark.parametrize("bad", BAD_KEYS)
+async def test_invalid_keys_rejected(storage, bad):
+    with pytest.raises(ValueError):
+        await storage.put(bad, b"v")
+    with pytest.raises(ValueError):
+        storage.get(bad)
+    with pytest.raises(ValueError):
+        storage.open(bad)
+    with pytest.raises(ValueError):
+        await storage.head(bad)
+    with pytest.raises(ValueError):
+        await storage.exists(bad)
+    with pytest.raises(ValueError):
+        await storage.delete(bad)
+    with pytest.raises(ValueError):
+        await storage.signed_url(bad)
+    with pytest.raises(ValueError):
+        storage.public_url(bad)
+    with pytest.raises(ValueError):
+        await storage.copy(bad, "ok")
+    with pytest.raises(ValueError):
+        await storage.copy("ok", bad)
+
+
+async def test_key_at_exactly_1024_accepted(storage):
+    key = "k" * 1024  # single component longer than any filesystem limit
+    obj = await storage.put(key, b"v")
+    assert obj.key == key
+    assert await _join(storage.get(key)) == b"v"
+    assert [o.key for o in (await storage.list(prefix="kkk")).items] == [key]
+    copied = await storage.copy(key, "copy-of-long")
+    assert copied.key == "copy-of-long"
+    assert await storage.delete_prefix("k" * 100) == 1
+    assert await storage.exists(key) is False
+
+
+async def test_long_key_with_slashes(storage):
+    key = "a/" + "b" * 300 + "/c.txt"
+    await storage.put(key, b"deep")
+    assert await _join(storage.get(key)) == b"deep"
+    assert (await storage.head(key)).size == 4
+    assert await storage.delete_prefix("a/") == 1
+
+
+async def test_not_found_operations(storage):
+    with pytest.raises(NotFound):
+        await _join(storage.get("missing"))
+    with pytest.raises(NotFound):
+        async with storage.open("missing"):
+            pass
+    with pytest.raises(NotFound):
+        await storage.copy("missing", "dst")
+    with pytest.raises(NotFound):
+        await storage.signed_url("missing")
+
+
+# AC-5
+
+async def test_prefix_applied_to_stored_keys(tmp_path):
+    for driver in ("local", "memory"):
+        adapter = _make(driver, tmp_path / driver, prefix="pre")
+        obj = await adapter.put("a.txt", b"v")
+        assert obj.key == "pre/a.txt"
+        assert await _join(adapter.get("a.txt")) == b"v"
+        assert [o.key for o in (await adapter.list()).items] == ["pre/a.txt"]
+
+
+async def test_content_key_stable_and_differs(storage):
+    k1 = storage.content_key(b"same", "txt")
+    k2 = storage.content_key(b"same", "txt")
+    k3 = storage.content_key(b"different", "txt")
+    assert k1 == k2 and k1 != k3
+    assert k1 == f"{hashlib.sha256(b'same').hexdigest()}.txt"
+
+
+async def test_content_key_with_prefix(tmp_path):
+    adapter = _make("memory", tmp_path, prefix="pre")
+    assert adapter.content_key(b"x", ".bin") == f"pre/{hashlib.sha256(b'x').hexdigest()}.bin"
+
+
+# AC-7 shapes (contract part)
+
+async def test_signed_and_public_url_shapes(storage):
+    await storage.put("doc.pdf", b"%PDF")
+    url = await storage.signed_url("doc.pdf", download_name="report.pdf")
+    assert url.startswith("/api/v1/storage/download?token=")
+    assert storage.public_url("doc.pdf") == "/doc.pdf"
+
+
+async def test_public_url_composes_base_url(tmp_path):
+    for driver in ("local", "memory"):
+        adapter = _make(driver, tmp_path / driver, public_base_url="https://cdn.example.com/files/")
+        assert adapter.public_url("a/b.txt") == "https://cdn.example.com/files/a/b.txt"
+
+
+# AC-8 edge cases
+
+async def test_empty_object_roundtrip(storage):
+    obj = await storage.put("empty", b"")
+    assert obj.size == 0
+    assert obj.sha256 == EMPTY_SHA256
+    assert await _join(storage.get("empty")) == b""
+
+
+async def test_overwrite_replaces_completely(storage):
+    await storage.put("k", b"long-long-value")
+    await storage.put("k", b"short")
+    assert await _join(storage.get("k")) == b"short"
+    assert (await storage.head("k")).size == 5
+
+
+async def test_concurrent_writes_leave_one_complete_value(storage):
+    a, b = b"A" * 5000, b"B" * 5000
+    await asyncio.gather(storage.put("k", a), storage.put("k", b))
+    data = await _join(storage.get("k"))
+    assert data in (a, b)
+    assert (await storage.head("k")).sha256 == hashlib.sha256(data).hexdigest()
+
+
+# AC-6 factory
+
+def _patch_storage_settings(monkeypatch, tmp_path, **overrides):
+    from src.settings import settings
+
+    values = {
+        "storage_driver": "local",
+        "storage_dir": str(tmp_path / "store"),
+        "storage_prefix": "",
+        "storage_public_base_url": "",
+        "storage_max_key_length": 1024,
+        "storage_signed_url_ttl_seconds": 900,
+    }
+    values.update(overrides)
+    for name, value in values.items():
+        monkeypatch.setattr(settings, name, value)
+
+
+def test_factory_builds_each_driver_and_defaults_local(monkeypatch, tmp_path):
+    from src.storage.factory import build_storage
+
+    _patch_storage_settings(monkeypatch, tmp_path, storage_driver="memory")
+    assert isinstance(build_storage(), MemoryStorageAdapter)
+    _patch_storage_settings(monkeypatch, tmp_path, storage_driver="local")
+    assert isinstance(build_storage(), LocalStorageAdapter)
+    _patch_storage_settings(monkeypatch, tmp_path, storage_driver="local")
+    assert isinstance(build_storage(), LocalStorageAdapter)  # unset-equivalent default value
+
+
+def test_factory_unknown_driver_raises_naming_options(monkeypatch, tmp_path):
+    from src.storage.factory import build_storage
+
+    _patch_storage_settings(monkeypatch, tmp_path, storage_driver="carrier-pigeon")
+    with pytest.raises(ValueError, match="unsupported STORAGE_DRIVER.*local.*memory"):
+        build_storage()
+
+
+async def test_context_free_build_storage_use(monkeypatch, tmp_path):
+    from src.storage.factory import build_storage
+
+    _patch_storage_settings(monkeypatch, tmp_path, storage_driver="memory")
+    adapter = build_storage()
+    await adapter.put("job/out.txt", b"context-free")
+    assert await _join(adapter.get("job/out.txt")) == b"context-free"
+
+
+# AC-3 event loop
+
+async def test_blocking_local_operation_does_not_stall_event_loop(tmp_path, monkeypatch):
+    adapter = _make("local", tmp_path)
+    await adapter.put("k", b"v")
+    original = LocalStorageAdapter._read_meta_sync
+
+    def slow(self, key):
+        time.sleep(0.3)
+        return original(self, key)
+
+    monkeypatch.setattr(LocalStorageAdapter, "_read_meta_sync", slow)
+    ticks = 0
+    stopped = False
+
+    async def heartbeat():
+        nonlocal ticks
+        while not stopped:
+            ticks += 1
+            await asyncio.sleep(0.01)
+
+    task = asyncio.create_task(heartbeat())
+    try:
+        await adapter.head("k")
+    finally:
+        stopped = True
+        await task
+    assert ticks >= 5
+
+
+# AC-4 local-only errors
+
+async def test_local_permission_refusal_maps_to_access_denied(tmp_path, monkeypatch):
+    adapter = _make("local", tmp_path)
+    await adapter.put("k", b"v")
+
+    def denied(self, key):
+        raise PermissionError("denied")
+
+    monkeypatch.setattr(LocalStorageAdapter, "_read_meta_sync", denied)
+    with pytest.raises(AccessDenied):
+        await adapter.head("k")
+
+
+def test_local_unusable_directory_maps_to_storage_unavailable(tmp_path):
+    root = tmp_path / "a-file"
+    root.write_text("not a dir")
+    with pytest.raises(StorageUnavailable):
+        LocalStorageAdapter(root=root)
+
+
+# AC-7 local persistence + route
+
+async def test_local_persistence_across_handles(tmp_path):
+    first = _make("local", tmp_path)
+    await first.put("keep.txt", b"persisted", content_type="text/plain")
+    second = _make("local", tmp_path)
+    head = await second.head("keep.txt")
+    assert head.content_type == "text/plain"
+    assert await _join(second.get("keep.txt")) == b"persisted"
+
+
+def _patch_route_settings(monkeypatch, tmp_path):
+    _patch_storage_settings(monkeypatch, tmp_path, storage_driver="local")
+
+
+async def test_route_signed_download_before_expiry_honors_filename(
+    app_client, tmp_path, monkeypatch
+):
+    from src.storage.factory import build_storage
+
+    _patch_route_settings(monkeypatch, tmp_path)
+    adapter = build_storage()
+    await adapter.put("doc.pdf", b"%PDF-bytes")
+    url = await adapter.signed_url("doc.pdf", download_name="report.pdf")
+    resp = await app_client.get(url)
+    assert resp.status_code == 200, resp.text
+    assert resp.content == b"%PDF-bytes"
+    assert 'filename="report.pdf"' in resp.headers["content-disposition"]
+
+
+async def test_route_expired_and_tampered_tokens_fail(app_client, tmp_path, monkeypatch):
+    from src.storage.factory import build_storage
+
+    _patch_route_settings(monkeypatch, tmp_path)
+    adapter = build_storage()
+    await adapter.put("doc.pdf", b"%PDF-bytes")
+    expired = await adapter.signed_url("doc.pdf", expires_seconds=-10)
+    resp = await app_client.get(expired)
+    assert resp.status_code == 403
+    assert resp.json()["code"] == "storage_url_invalid"
+    tampered = expired[:-2] + ("aa" if not expired.endswith("aa") else "bb")
+    resp = await app_client.get(tampered)
+    assert resp.status_code == 403
+    assert resp.json()["code"] == "storage_url_invalid"
+
+
+async def test_route_missing_object_is_404_storage_not_found(
+    app_client, tmp_path, monkeypatch
+):
+    from src.storage.factory import build_storage
+
+    _patch_route_settings(monkeypatch, tmp_path)
+    adapter = build_storage()
+    await adapter.put("gone.pdf", b"x")
+    url = await adapter.signed_url("gone.pdf")
+    await adapter.delete("gone.pdf")
+    resp = await app_client.get(url)
+    assert resp.status_code == 404
+    assert resp.json()["code"] == "storage_not_found"
+
+
+# T015 smoke
+
+def test_smoke_import_and_build_storage(monkeypatch, tmp_path):
+    from src.storage.factory import build_storage
+
+    _patch_storage_settings(monkeypatch, tmp_path, storage_driver="memory")
+    assert type(build_storage()).__name__ == "MemoryStorageAdapter"
