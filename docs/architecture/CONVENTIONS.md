@@ -120,14 +120,19 @@ Source: ARCHITECTURE.md §8, `docs/API_VERSIONING.md`, `apps/api/src/api/`.
   `grep -rn "@router.post" apps/api/src/api/routes | grep -v "status_code="` prints only action
   routes (suspend, reactivate, transfer, accept, decline, redeliver, token and credential
   routes under `auth.py` / `oauth.py`); read: a new create route has `status_code=201`.
-- **CONV-API-04** Errors are `HTTPException(status, detail)`, which FastAPI renders as
-  `{"detail": ...}`. Routes do not build `JSONResponse` for errors. Services raise domain
-  exceptions (`WorkspaceNotFound`, `WorkspaceConflict`, ...) and the route maps them to a
-  status. An invalid list query is 422.
-  Why: the web dataProvider reads `detail` as the error message.
-  Check: `grep -rln "JSONResponse" apps/api/src/api/routes` returns nothing;
-  `grep -ln "HTTPException" apps/api/src/services/*.py` prints only the files listed under
-  CONV-API-04 in Known deviations.
+- **CONV-API-04** Every error body is `{"detail": ..., "code": "<snake_case>"}`. Template code
+  raises `ApiError(status, detail, code="...")` from `apps/api/src/api/errors.py`, never a bare
+  `HTTPException`. Services raise `CodedError` subclasses (`WorkspaceNotFound`,
+  `WorkspaceConflict`, ...) that carry a class-default `code`, or a specific one with `code=`
+  at the raise site; the route maps them to a status with `api_error(status, exc)`. Routes do
+  not build `JSONResponse` for errors. An invalid list query is 422. A new code is added to
+  `docs/API_ERRORS.md`; a released code is never renamed. A bare `HTTPException` in adopter
+  code still works and gets the status-derived code.
+  Why: the web app translates errors by `code` (D-09); `detail` stays the English text
+  the dataProvider shows when no translation exists.
+  Check: `cd apps/api && uv run --extra dev pytest tests/test_error_codes.py -q` passes (no
+  `HTTPException(` in `src/` outside `src/project/`; every code is documented);
+  `grep -rln "JSONResponse" apps/api/src/api/routes` returns nothing.
 - **CONV-API-05** A path or query id that is not a valid UUID is 422 on a route whose param is
   typed `uuid.UUID` (FastAPI validates it); it is 404 `{"detail": "not found"}` on a route that
   looks the id up as a string (`apps/api/src/api/errors.py`). A well-formed id that names
@@ -341,7 +346,7 @@ adding a new one needs a DECISIONS entry.
 |---|---|
 | CONV-EVT-02 | `apps/api/src/services/conversations.py:746` builds the subject as `Subjects.CONVERSATIONS + ".renamed"` behind a `hasattr` fallback. The constant exists, so the fallback is dead code. |
 | CONV-API-02 | `apps/api/src/api/routes/conversations.py` builds its list queries without `apply_query`. |
-| CONV-API-04 | `apps/api/src/services/profile_helpers.py`, `profiles.py` and `search_export.py` import `HTTPException`. |
+| CONV-API-04 | `apps/api/src/services/profile_helpers.py`, `profiles.py` and `search_export.py` raise `ApiError` (an HTTP error) from the service layer instead of a `CodedError`. |
 | CONV-AUTH-03 | `apps/api/src/api/routes/jobs.py` (lines 237 and 280) checks `api_key.permissions` inside the route for the `/jobs/{id}` and run routes. |
 | CONV-DATA-05 | `apps/api/src/api/routes/admin.py` (two routes) and `notifications.py` call `db.commit()`. |
 | CONV-CFG-02 | `AUTH_IP_MAIL_MAX_ATTEMPTS` and `AUTH_IP_MAIL_WINDOW_SECONDS` are settings with no `.env.example` entry. |
