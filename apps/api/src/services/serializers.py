@@ -58,6 +58,7 @@ def workspace_to_dict(
         "created_at": iso_or_none(w.created_at),
         # Default-on: only an explicit False disables it (FEATURE_FLAGS.md).
         ONBOARDING_ENABLED_FLAG: (w.flags or {}).get(ONBOARDING_ENABLED_FLAG) is not False,
+        "default_locale": w.default_locale,
     }
     if role:
         data["role"] = role

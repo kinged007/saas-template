@@ -1,0 +1,8 @@
+{
+  "not_found": {
+    "title": "Page not found",
+    "description": "The page you are looking for does not exist or was moved.",
+    "back_to_dashboard": "Back to dashboard",
+    "go_back": "Go back"
+  }
+}

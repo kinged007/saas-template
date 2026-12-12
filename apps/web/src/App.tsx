@@ -22,6 +22,7 @@ import { liveProvider } from "./providers/liveProvider";
 import { accessControlProvider } from "./providers/accessControlProvider";
 import { queryClient } from "./providers/queryClient";
 import { WorkspaceProvider, useWorkspace } from "./contexts/WorkspaceContext";
+import { LocaleSync } from "./i18n/LocaleSync";
 import { AppLayout } from "./components/AppLayout";
 import { LoginPage } from "./pages/LoginPage";
 import { RegisterPage } from "./pages/RegisterPage";
@@ -181,6 +182,7 @@ export function App() {
               element={
                 <Authenticated key="app" fallback={<ToLogin />}>
                   <AppLayout>
+                    <LocaleSync />
                     <Outlet />
                   </AppLayout>
                 </Authenticated>
