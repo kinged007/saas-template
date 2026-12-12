@@ -42,7 +42,9 @@ User ──< WorkspaceMember >── Workspace (slug, name)
 
 - **Workspace** — the tenancy boundary. Every workspace-scoped request carries
   `X-Workspace-ID`; all resources (members, roles, invitations, API keys, job
-  definitions) hang off it.
+  definitions) hang off it. `default_locale` (nullable, one of
+  `SUPPORTED_LOCALES` in `apps/api/src/core/locales.py`) is the workspace's
+  default language, set through `PATCH /workspaces/{id}` (`workspace:update`).
 - **Role / WorkspaceMember** — first-class roles hold a permission set
   (`<resource>:<action>` strings); members map users to a role in a workspace.
   Default system roles: `owner` (everything), `admin`, `editor`, `viewer`.
