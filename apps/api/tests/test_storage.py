@@ -523,6 +523,47 @@ async def test_route_missing_object_is_404_storage_not_found(app_client, tmp_pat
     assert resp.json()["code"] == "storage_not_found"
 
 
+async def test_route_broken_storage_dir_is_503_storage_unavailable(
+    app_client, tmp_path, monkeypatch
+):
+    from src.storage.base import mint_download_token
+
+    broken = tmp_path / "a-file"
+    broken.write_text("not a dir")
+    _patch_storage_settings(monkeypatch, tmp_path, storage_driver="local", storage_dir=str(broken))
+    token = mint_download_token("doc.pdf", expires_seconds=900)
+    resp = await app_client.get(f"/api/v1/storage/download?token={token}")
+    assert resp.status_code == 503, resp.text
+    assert resp.json()["code"] == "storage_unavailable"
+
+
+async def test_route_prefixed_adapter_max_length_key_downloads_200(
+    app_client, tmp_path, monkeypatch
+):
+    from src.storage.factory import build_storage
+
+    _patch_storage_settings(monkeypatch, tmp_path, storage_driver="local", storage_prefix="pre")
+    adapter = build_storage()
+    key = "k" * 1024
+    await adapter.put(key, b"prefixed-long")
+    url = await adapter.signed_url(key)
+    resp = await app_client.get(url)
+    assert resp.status_code == 200, resp.text
+    assert resp.content == b"prefixed-long"
+
+
+async def test_route_invalid_effective_key_is_403_storage_url_invalid(
+    app_client, tmp_path, monkeypatch
+):
+    from src.storage.base import mint_download_token
+
+    _patch_route_settings(monkeypatch, tmp_path)
+    token = mint_download_token("../secret.txt", expires_seconds=900)
+    resp = await app_client.get(f"/api/v1/storage/download?token={token}")
+    assert resp.status_code == 403, resp.text
+    assert resp.json()["code"] == "storage_url_invalid"
+
+
 # T015 smoke
 
 

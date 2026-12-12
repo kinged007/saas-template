@@ -273,16 +273,25 @@ class LocalStorageAdapter(StorageAdapter):
             raise ValueError("chunk_size must be positive")
         return _LocalIterator(self, effective, chunk_size)
 
-    def open(
-        self, key: str, *, chunk_size: int = DEFAULT_CHUNK_SIZE
+    def _open_effective(
+        self, effective: str, *, chunk_size: int = DEFAULT_CHUNK_SIZE
     ) -> AbstractAsyncContextManager[AsyncIterator[bytes]]:
-        effective = self._effective(key)
+        self.validate_effective_key(effective)
         if chunk_size <= 0:
             raise ValueError("chunk_size must be positive")
         return _LocalOpen(self, effective, chunk_size)
 
+    def open(
+        self, key: str, *, chunk_size: int = DEFAULT_CHUNK_SIZE
+    ) -> AbstractAsyncContextManager[AsyncIterator[bytes]]:
+        return self._open_effective(self._effective(key), chunk_size=chunk_size)
+
+    async def _head_effective(self, effective: str) -> StoredObject:
+        self.validate_effective_key(effective)
+        return await self._run(self._head_sync, effective)
+
     async def head(self, key: str) -> StoredObject:
-        return await self._run(self._head_sync, self._effective(key))
+        return await self._head_effective(self._effective(key))
 
     async def exists(self, key: str) -> bool:
         try:

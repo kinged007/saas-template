@@ -57,27 +57,35 @@ class MemoryStorageAdapter(StorageAdapter):
         if not payload:
             return
 
-    def open(
-        self, key: str, *, chunk_size: int = DEFAULT_CHUNK_SIZE
+    def _open_effective(
+        self, effective: str, *, chunk_size: int = DEFAULT_CHUNK_SIZE
     ) -> AbstractAsyncContextManager[AsyncIterator[bytes]]:
-        effective = self._effective(key)
+        self.validate_effective_key(effective)
         if effective not in self._objects:
             raise NotFound(f"storage key not found: {effective!r}")
         if chunk_size <= 0:
             raise ValueError("chunk_size must be positive")
         return self._open_cm(effective, chunk_size)
 
+    def open(
+        self, key: str, *, chunk_size: int = DEFAULT_CHUNK_SIZE
+    ) -> AbstractAsyncContextManager[AsyncIterator[bytes]]:
+        return self._open_effective(self._effective(key), chunk_size=chunk_size)
+
     @asynccontextmanager
     async def _open_cm(self, effective: str, chunk_size: int) -> AsyncIterator[bytes]:
         yield self._iterate(effective, chunk_size)
 
-    async def head(self, key: str) -> StoredObject:
-        effective = self._effective(key)
+    async def _head_effective(self, effective: str) -> StoredObject:
+        self.validate_effective_key(effective)
         try:
             payload, ctype, digest = self._objects[effective]
         except KeyError:
             raise NotFound(f"storage key not found: {effective!r}") from None
         return StoredObject(effective, len(payload), ctype, digest, digest)
+
+    async def head(self, key: str) -> StoredObject:
+        return await self._head_effective(self._effective(key))
 
     async def exists(self, key: str) -> bool:
         return self._effective(key) in self._objects

@@ -231,3 +231,17 @@ class StorageAdapter(ABC):
     @abstractmethod
     async def copy(self, source_key: str, destination_key: str) -> StoredObject:
         """Copy an object, replacing the destination when present."""
+
+    async def _head_effective(self, effective_key: str) -> StoredObject:
+        """Metadata for an already-prefixed key (signed-download route only).
+
+        The token carries the effective key, so the prefix must not be
+        applied again and the logical-key length limit must not reject it.
+        """
+        raise NotImplementedError
+
+    def _open_effective(
+        self, effective_key: str, *, chunk_size: int = DEFAULT_CHUNK_SIZE
+    ) -> AbstractAsyncContextManager[AsyncIterator[bytes]]:
+        """`open` for an already-prefixed key (signed-download route only)."""
+        raise NotImplementedError
