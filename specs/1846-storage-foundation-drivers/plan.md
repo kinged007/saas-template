@@ -74,9 +74,11 @@ New files (paths mirror `secrets/` and `email/` layouts, both confirmed with `ls
   directory (default resolved under `~/.local/share/sproutkit/storage`, mirroring
   `db/embedded.py:29`); all sync file I/O via `asyncio.to_thread`; atomic write via temp file
   in the destination directory + `os.replace` (concurrent writes leave one complete value);
-  sidecar `<key>.meta.json` metadata (`content_type`, `sha256`, `etag`, `size`) next to each
-  object so `head` does not rehash; error mapping per FR-004 above; root directory created
-  (and verified) at construction, failures raised as `StorageUnavailable`.
+  objects under `objects/` (plain keys) or `hashed/` (keys with a component over 200 UTF-8
+  bytes), with `*.meta.json` sidecar metadata (`content_type`, `sha256`, `etag`, `size`) under
+  the disjoint `meta-plain/` and `meta-hashed/` trees so `head` does not rehash and no user
+  key can address another entry's object or sidecar; error mapping per FR-004 above; root
+  directory created (and verified) at construction, failures raised as `StorageUnavailable`.
 - `apps/api/src/storage/factory.py` — `build_storage() -> StorageAdapter`: reads
   `settings.storage_driver`; `local` → `LocalStorageAdapter` with the `STORAGE_*` settings;
   `memory` → `MemoryStorageAdapter`; unknown value raises
@@ -142,7 +144,8 @@ Public interface in `apps/api/src/storage/base.py` (async unless noted):
 Settings/env: the six `STORAGE_*` names above (`apps/api/src/settings.py` fields +
 `apps/api/.env.example` block). Dependencies: None (`pyjwt>=2.10` installed at
 `apps/api/pyproject.toml:15`; `hashlib` stdlib digests only). Persisted data: local-driver
-object files plus `<key>.meta.json` sidecars under `STORAGE_DIR`; no database schema change.
+object files under the `objects/`/`hashed/` trees plus `*.meta.json` sidecars under the
+`meta-plain/`/`meta-hashed/` trees in `STORAGE_DIR`; no database schema change.
 
 ## Test plan
 
@@ -211,7 +214,7 @@ migration change).
   signatures exactly as in Data and contract changes above.
 - The signed-download route must stay minimal and be reused, not duplicated, by the later
   upload/download-endpoints issue; token verification must enforce both signature and expiry.
-- Local sidecar metadata (`<key>.meta.json`) must carry content type, sha256, etag, and size
+- Local sidecar metadata (`*.meta.json` under the meta trees) must carry content type, sha256, etag, and size
   so the later `stored_files` table can adopt it without a format change.
 - `settings.py` is high-impact (AGENTS.md): additive fields with defaults only.
 - A sync file call outside `asyncio.to_thread` in either driver stalls the event loop (AC-3

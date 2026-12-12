@@ -170,6 +170,47 @@ async def test_long_key_with_slashes(storage):
     assert await storage.delete_prefix("a/") == 1
 
 
+async def test_meta_suffix_key_coexists_with_base_key(storage):
+    await storage.put("a.meta.json", b"BBB")
+    await storage.put("a", b"AAA")
+    assert await _join(storage.get("a")) == b"AAA"
+    assert await _join(storage.get("a.meta.json")) == b"BBB"
+    assert (await storage.head("a")).sha256 == hashlib.sha256(b"AAA").hexdigest()
+    assert (await storage.head("a.meta.json")).sha256 == hashlib.sha256(b"BBB").hexdigest()
+    assert sorted(o.key for o in (await storage.list()).items) == ["a", "a.meta.json"]
+    await storage.delete("a.meta.json")
+    assert await storage.exists("a.meta.json") is False
+    assert await _join(storage.get("a")) == b"AAA"
+    await storage.put("a.meta.json", b"BBB")
+    assert await storage.delete_prefix("a.meta.json") == 1
+    assert await _join(storage.get("a")) == b"AAA"
+
+
+async def test_hashed_impersonation_key_coexists_with_long_key(storage):
+    long_key = "k" * 1024
+    digest = hashlib.sha256(long_key.encode()).hexdigest()
+    crafted_key = f".h/{digest[:2]}/{digest}.obj"
+    # The crafted key is the old hashed-path shape for the long key.
+    await storage.put(long_key, b"LONG-BYTES")
+    await storage.put(crafted_key, b"CRAFTED-BYTES")
+    assert await _join(storage.get(long_key)) == b"LONG-BYTES"
+    assert await _join(storage.get(crafted_key)) == b"CRAFTED-BYTES"
+    assert (await storage.head(long_key)).sha256 == hashlib.sha256(b"LONG-BYTES").hexdigest()
+    assert (await storage.head(crafted_key)).sha256 == hashlib.sha256(b"CRAFTED-BYTES").hexdigest()
+    listed = sorted(o.key for o in (await storage.list()).items)
+    assert listed == sorted([long_key, crafted_key])
+    await storage.delete(crafted_key)
+    assert await storage.exists(crafted_key) is False
+    assert await _join(storage.get(long_key)) == b"LONG-BYTES"
+    await storage.put(crafted_key, b"CRAFTED-BYTES")
+    assert await storage.delete_prefix(".h/") == 1
+    assert await storage.exists(crafted_key) is False
+    assert await _join(storage.get(long_key)) == b"LONG-BYTES"
+    copied = await storage.copy(long_key, "plain-copy")
+    assert copied.key == "plain-copy"
+    assert await _join(storage.get("plain-copy")) == b"LONG-BYTES"
+
+
 async def test_not_found_operations(storage):
     with pytest.raises(NotFound):
         await _join(storage.get("missing"))

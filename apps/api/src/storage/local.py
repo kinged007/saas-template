@@ -1,11 +1,14 @@
 """Local-filesystem storage driver: objects under a configured directory.
 
-Keys whose components fit filesystem limits map to readable paths with a
-`<key>.meta.json` sidecar. A component over 200 characters (a 1024-char
-key is legal but exceeds the 255-byte component limit) maps to a hashed,
-sharded path instead; the sidecar still carries the exact key, so
-get/exists/delete/list/delete_prefix/copy keep identical semantics.
-All sync file I/O runs via `asyncio.to_thread`.
+Objects, hashed entries, and sidecars live in disjoint top-level trees
+under the root (`objects/`, `hashed/`, `meta-plain/`, `meta-hashed/`), so
+no user key can address another entry's object or sidecar: a plain key
+always maps under `objects/`/`meta-plain/`, and a hashed entry always
+maps under `hashed/`/`meta-hashed/`. A key with any component over 200
+UTF-8 bytes (a 1024-char key is legal but exceeds the 255-byte component
+limit) maps to a hashed, sharded path; the sidecar still carries the
+exact key, so get/exists/delete/list/delete_prefix/copy keep identical
+semantics. All sync file I/O runs via `asyncio.to_thread`.
 """
 
 from __future__ import annotations
@@ -32,7 +35,13 @@ from src.storage.base import (
     StoredObject,
 )
 
+# Maximum component length in UTF-8 bytes for a direct (plain) path.
+# 200 leaves headroom for the ".meta.json" sidecar suffix under 255 bytes.
 _MAX_DIRECT_COMPONENT = 200
+_OBJECTS_TREE = "objects"
+_HASHED_TREE = "hashed"
+_META_PLAIN_TREE = "meta-plain"
+_META_HASHED_TREE = "meta-hashed"
 
 
 def _unavailable(key: str, exc: OSError) -> StorageUnavailable:
@@ -55,25 +64,30 @@ class LocalStorageAdapter(StorageAdapter):
 
     # --- path mapping (sync, pure) ---
 
-    def _path_for(self, effective_key: str) -> Path:
+    def _paths_for(self, effective_key: str) -> tuple[Path, Path]:
         parts = effective_key.split("/")
-        if all(len(part) <= _MAX_DIRECT_COMPONENT for part in parts):
-            return self.root.joinpath(*parts)
+        if all(len(part.encode("utf-8")) <= _MAX_DIRECT_COMPONENT for part in parts):
+            obj_path = self.root / _OBJECTS_TREE / Path(*parts)
+            meta_path = self.root / _META_PLAIN_TREE / Path(*parts[:-1], parts[-1] + ".meta.json")
+            return obj_path, meta_path
         digest = hashlib.sha256(effective_key.encode("utf-8")).hexdigest()
-        return self.root / ".h" / digest[:2] / f"{digest}.obj"
+        obj_path = self.root / _HASHED_TREE / digest[:2] / f"{digest}.obj"
+        meta_path = self.root / _META_HASHED_TREE / digest[:2] / f"{digest}.meta.json"
+        return obj_path, meta_path
 
-    def _meta_path_for(self, obj_path: Path) -> Path:
-        return Path(f"{obj_path}.meta.json")
+    def _path_for(self, effective_key: str) -> Path:
+        return self._paths_for(effective_key)[0]
 
     def _prepare_path(self, effective_key: str) -> Path:
-        obj_path = self._path_for(effective_key)
+        obj_path, meta_path = self._paths_for(effective_key)
         obj_path.parent.mkdir(parents=True, exist_ok=True)
+        meta_path.parent.mkdir(parents=True, exist_ok=True)
         return obj_path
 
     # --- sync helpers (always called via asyncio.to_thread) ---
 
     def _read_meta_sync(self, effective_key: str) -> dict:
-        meta_path = self._meta_path_for(self._path_for(effective_key))
+        _, meta_path = self._paths_for(effective_key)
         return json.loads(meta_path.read_text(encoding="utf-8"))
 
     def _head_sync(self, effective_key: str) -> StoredObject:
@@ -97,10 +111,9 @@ class LocalStorageAdapter(StorageAdapter):
         )
 
     def _write_meta_sync(self, effective_key: str, meta: dict) -> None:
-        obj_path = self._path_for(effective_key)
-        obj_path.parent.mkdir(parents=True, exist_ok=True)
-        meta_path = self._meta_path_for(obj_path)
-        fd, tmp_name = tempfile.mkstemp(dir=obj_path.parent, prefix=".tmp-meta-")
+        _, meta_path = self._paths_for(effective_key)
+        meta_path.parent.mkdir(parents=True, exist_ok=True)
+        fd, tmp_name = tempfile.mkstemp(dir=meta_path.parent, prefix=".tmp-meta-")
         try:
             with os.fdopen(fd, "w", encoding="utf-8") as fh:
                 fh.write(json.dumps(meta))
@@ -110,8 +123,7 @@ class LocalStorageAdapter(StorageAdapter):
             raise
 
     def _delete_sync(self, effective_key: str) -> None:
-        obj_path = self._path_for(effective_key)
-        for path in (obj_path, self._meta_path_for(obj_path)):
+        for path in self._paths_for(effective_key):
             try:
                 path.unlink()
             except FileNotFoundError:
@@ -119,20 +131,31 @@ class LocalStorageAdapter(StorageAdapter):
 
     def _scan_keys_sync(self) -> list[str]:
         keys: list[str] = []
-        for meta_path in sorted(self.root.rglob("*.meta.json")):
-            if not meta_path.is_file():
+        meta_roots = (self.root / _META_PLAIN_TREE, self.root / _META_HASHED_TREE)
+        for meta_root in meta_roots:
+            if not meta_root.is_dir():
                 continue
-            try:
-                meta = json.loads(meta_path.read_text(encoding="utf-8"))
-            except (OSError, ValueError):
-                continue
-            key = meta.get("key")
-            if not isinstance(key, str):
-                continue
-            obj_path = Path(str(meta_path)[: -len(".meta.json")])
-            if self._path_for(key) != obj_path:
-                continue
-            keys.append(key)
+            for meta_path in sorted(meta_root.rglob("*.meta.json")):
+                if not meta_path.is_file():
+                    continue
+                try:
+                    meta = json.loads(meta_path.read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    continue
+                if not isinstance(meta, dict):
+                    continue
+                key = meta.get("key")
+                if not isinstance(key, str) or not key:
+                    continue
+                if key.startswith("/") or "\x00" in key or ".." in key:
+                    continue
+                if any(part in ("", ".", "..") for part in key.split("/")):
+                    continue
+                # The sidecar must sit at the exact path this key maps to;
+                # for hashed entries the key comes from the sidecar itself.
+                if self._paths_for(key)[1] != meta_path:
+                    continue
+                keys.append(key)
         return keys
 
     def _open_sync(self, effective_key: str) -> BinaryIO:
