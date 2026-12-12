@@ -379,6 +379,25 @@ async def test_route_signed_download_before_expiry_honors_filename(
     assert 'filename="report.pdf"' in resp.headers["content-disposition"]
 
 
+async def test_route_signed_download_without_filename_uses_key_basename(
+    app_client, tmp_path, monkeypatch
+):
+    from src.api.routes.storage import _download_name
+    from src.storage.factory import build_storage
+
+    assert _download_name(None, "docs/doc.pdf") == "doc.pdf"
+    assert _download_name(123, "docs/doc.pdf") == "doc.pdf"
+    assert _download_name("custom.pdf", "docs/doc.pdf") == "custom.pdf"
+    _patch_route_settings(monkeypatch, tmp_path)
+    adapter = build_storage()
+    await adapter.put("docs/doc.pdf", b"%PDF-bytes")
+    url = await adapter.signed_url("docs/doc.pdf")
+    resp = await app_client.get(url)
+    assert resp.status_code == 200, resp.text
+    assert resp.content == b"%PDF-bytes"
+    assert 'filename="doc.pdf"' in resp.headers["content-disposition"]
+
+
 async def test_route_expired_and_tampered_tokens_fail(app_client, tmp_path, monkeypatch):
     from src.storage.factory import build_storage
 

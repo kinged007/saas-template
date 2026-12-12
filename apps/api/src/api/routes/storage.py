@@ -19,11 +19,12 @@ router = APIRouter(tags=["storage"])
 
 
 def _download_name(raw: object, key: str) -> str:
-    name = str(raw).replace('"', "_").replace("\\", "_").replace("\r", "_").replace("\n", "_")
+    fallback = key.rsplit("/", 1)[-1] or "download"
+    if not isinstance(raw, str):
+        return fallback
+    name = raw.replace('"', "_").replace("\\", "_").replace("\r", "_").replace("\n", "_")
     name = name.strip()
-    if name:
-        return name
-    return key.rsplit("/", 1)[-1] or "download"
+    return name or fallback
 
 
 @router.get("/storage/download")
