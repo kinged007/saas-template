@@ -4,6 +4,8 @@
 > **Applies to:** every issue, PR and agent-generated change, from anyone.
 > **Derived from:** [VISION.md](VISION.md). Where they disagree, VISION wins and this file is
 > the bug.
+> **Step by step:** [CONTRIBUTING.md](../../CONTRIBUTING.md) is the contributor's guide;
+> this file is the admission test a change must pass.
 
 The point of this file: **a contributor, a reviewer and a coding agent, applying it
 independently, reach the same verdict** — so the maintainer only has to decide the short list
