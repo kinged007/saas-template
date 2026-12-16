@@ -32,7 +32,8 @@ ADMISSION.md is the test every change must pass. In plain terms:
   not accepted at all: this template ships plumbing every multi-tenant SaaS
   needs, not product features.
 - **Changes to `VISION.md`, `ADMISSION.md`, or `DECISIONS.md`**, new capability
-  areas, licence/visibility/naming, and exceptions to a gate: maintainer
+  areas, licence/visibility/naming, adding a dependency the template needs, and
+  exceptions to a gate: maintainer
   decisions. Ask on the issue or PR with the question, the options, your
   recommendation, and the gate involved.
 
@@ -57,10 +58,12 @@ the README "Quick start" section.
 1. Browse the repository's open issues.
 2. Check the issue's milestone. With the GitHub CLI:
    `gh issue view <n> --json milestone -q '.milestone.title'`. A milestone is
-   started when the maintainer has moved its plan issue to `todo` or
-   `in_progress`. If the issue has no milestone, or its milestone is not
-   started, a feature issue will be deferred, not built — a bug fix or
-   security fix still proceeds.
+   started when its description begins with `Status: started` (the maintainer
+   sets that line when starting a milestone; every other milestone begins with
+   `Status: not started`). If a milestone description has no `Status:` line,
+   treat it as not started and ask on the issue. If the issue has no milestone,
+   or its milestone is not started, a feature issue will be deferred, not
+   built — a bug fix or security fix still proceeds.
 3. Comment on the issue saying you would like to work on it. The maintainer
    may assign it to you. An issue labelled `in-progress` already has someone
    working on it; ask there before starting duplicate work. An issue labelled
@@ -80,9 +83,12 @@ belongs to and why it is plumbing rather than a domain feature.
   example `api-123-rate-limit`) keeps things readable.
 - One area per PR: `api`, `web`, `db`, or `infra`. If a change must span
   areas, say why in the PR.
-- Do not edit project-owned paths: `apps/*/src/project/**`,
+- Do not put template behaviour in project-owned paths: `apps/*/src/project/**`,
   `apps/api/alembic/project_versions/**`, `apps/api/tests/project/**`,
-  `apps/web/e2e/project/**`, `docs/project/**`. Adopters own those files.
+  `apps/web/e2e/project/**`, `docs/project/**`. Adopters own those files. The
+  template ships demo seams there (Gate 3 in ADMISSION.md); changing a demo
+  seam is allowed, but say so in the PR — it is a seam change, not a routine
+  edit.
 - Follow [docs/architecture/CONVENTIONS.md](docs/architecture/CONVENTIONS.md).
   If your change touches a `CONV-*` rule, name its ID in the PR.
 - After changing a model under `apps/api/src/models/`, generate the migration
