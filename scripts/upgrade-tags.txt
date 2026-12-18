@@ -3,3 +3,4 @@
 # Add the new tag here in every release (docs/UPGRADING.md, "Releasing the template").
 v0.2.0
 v0.3.0
+v0.3.1

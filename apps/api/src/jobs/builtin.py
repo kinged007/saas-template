@@ -16,7 +16,7 @@ from sqlalchemy import delete, select, update
 from src.core.dates import ensure_utc, now_utc
 from src.jobs.registry import JobContext, JobSpec, job_registry
 from src.models.api_key import ApiKey
-from src.models.core import Invitation, Notification, NotificationPreference
+from src.models.core import Invitation
 
 logger = logging.getLogger(__name__)
 
@@ -108,26 +108,6 @@ async def expire_stale_invitations(ctx: JobContext) -> None:
     print(f"[Demo] Workspace demo completed — expired {len(stale)} stale invitation(s) ✓")
 
 
-async def _digest_unsub_url(session, user_id: str) -> str:
-    """Unsubscribe URL for the digest (token on the sentinel row)."""
-    from src.services.notifications import DIGEST_TYPE, unsubscribe_url_for
-    from src.settings import settings
-
-    result = await session.execute(
-        select(NotificationPreference).where(
-            NotificationPreference.user_id == user_id,
-            NotificationPreference.type == DIGEST_TYPE,
-        )
-    )
-    pref = result.scalar_one_or_none()
-    if pref is None:
-        pref = NotificationPreference(user_id=user_id, type=DIGEST_TYPE)
-        session.add(pref)
-    token = pref.ensure_token()
-    await session.commit()
-    return unsubscribe_url_for(token, "all", settings.frontend_url)
-
-
 @job_registry.register(
     JobSpec(
         key="notifications.daily_digest",
@@ -146,53 +126,12 @@ async def _digest_unsub_url(session, user_id: str) -> str:
     )
 )
 async def notifications_daily_digest(ctx: JobContext) -> None:
-    from src.email.factory import send_email
-    from src.email.templates import digest_email
-    from src.models.workspace import User
-    from src.services.notifications import DIGEST_EXCLUDED_TYPES, DIGEST_TYPE
+    from src.services.notifications import NotificationService
 
     logger.info("digest starting (run %s)", ctx.run_id[:8])
     sent = 0
     async with ctx.session() as session:
-        opted = (
-            (
-                await session.execute(
-                    select(NotificationPreference.user_id).where(
-                        NotificationPreference.type == DIGEST_TYPE,
-                        NotificationPreference.digest_enabled.is_(True),
-                    )
-                )
-            )
-            .scalars()
-            .all()
-        )
-        for user_id in opted:
-            user = await session.get(User, user_id)
-            if user is None or not user.is_active or not user.email:
-                continue
-            unread = (
-                (
-                    await session.execute(
-                        select(Notification)
-                        .where(
-                            Notification.user_id == user_id,
-                            Notification.acknowledged_at.is_(None),
-                            Notification.type.not_in(DIGEST_EXCLUDED_TYPES),
-                        )
-                        .order_by(Notification.created_at.desc())
-                        .limit(50)
-                    )
-                )
-                .scalars()
-                .all()
-            )
-            if not unread:
-                continue
-            items = [{"title": n.title, "body": n.body} for n in unread]
-            unsub = await _digest_unsub_url(session, user_id)
-            ok = await send_email(digest_email(user.email, items=items, unsubscribe_url=unsub))
-            if ok:
-                sent += 1
+        sent = await NotificationService(session).send_daily_digests()
     logger.info("digest completed — %d email(s) sent", sent)
     print(f"digest completed — {sent} email(s) sent")
 
@@ -392,6 +331,81 @@ async def api_key_cleanup(ctx: JobContext) -> None:
             f"api key cleanup — {revoked} key(s) revoked as expired, but the event or audit "
             f"entry was not published for {len(unpublished)} of them: {', '.join(listed)}"
             f"{f' (+{more} more)' if more else ''}"
+        )
+
+
+@job_registry.register(
+    JobSpec(
+        key="storage.cleanup",
+        name="Storage cleanup",
+        description=(
+            "Removes expired pending uploads past "
+            "STORAGE_ABANDONED_UPLOAD_RETENTION_HOURS (object first, then "
+            "record), ready records whose object is definitively absent, and "
+            "orphan objects with no file record, system-wide."
+        ),
+        scope="global",
+        schedule="0 6 * * *",
+        params_schema={},
+        default_enabled=True,
+        missed_policy="single",
+        timeout_seconds=600,
+    )
+)
+async def storage_cleanup(ctx: JobContext) -> None:
+    from src.services.stored_files import (
+        StoredFileService,
+        StoredFileSweepCounts,
+        SweepDeterminationError,
+    )
+    from src.settings import settings
+    from src.storage.factory import build_storage
+
+    def _emit(counts: StoredFileSweepCounts) -> None:
+        logger.info(
+            "storage cleanup — %d expired pending upload(s) removed, "
+            "%d dangling record(s) removed, %d orphan object(s) removed, "
+            "%d skipped (%d expired, %d dangling, %d orphan)",
+            counts.expired_removed,
+            counts.dangling_removed,
+            counts.orphan_removed,
+            counts.total_skipped,
+            counts.expired_skipped,
+            counts.dangling_skipped,
+            counts.orphan_skipped,
+        )
+        print(
+            f"storage cleanup — {counts.expired_removed} expired pending upload(s) removed, "
+            f"{counts.dangling_removed} dangling record(s) removed, "
+            f"{counts.orphan_removed} orphan object(s) removed, "
+            f"{counts.total_skipped} skipped ({counts.expired_skipped} expired, "
+            f"{counts.dangling_skipped} dangling, {counts.orphan_skipped} orphan)"
+        )
+
+    try:
+        storage = build_storage()
+    except Exception:
+        _emit(StoredFileSweepCounts())
+        raise
+    try:
+        async with ctx.session() as session:
+            service = StoredFileService(session, storage=storage)
+            counts = await service.sweep_stale_files(
+                now=now_utc(),
+                retention_hours=settings.storage_abandoned_upload_retention_hours,
+            )
+    except SweepDeterminationError as exc:
+        _emit(exc.counts)
+        raise
+    except Exception:
+        _emit(StoredFileSweepCounts())
+        raise
+    _emit(counts)
+    if counts.total_skipped:
+        raise RuntimeError(
+            f"storage cleanup — {counts.total_skipped} item(s) skipped "
+            f"({counts.expired_skipped} expired, {counts.dangling_skipped} dangling, "
+            f"{counts.orphan_skipped} orphan)"
         )
 
 

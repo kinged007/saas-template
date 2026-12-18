@@ -4,11 +4,11 @@ import logging
 from datetime import UTC, datetime
 from typing import Any
 
-from fastapi import HTTPException
 from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.api.errors import ApiError
 from src.core.dates import iso_or_none
 from src.core.permissions import SUPERUSER_ACCESS_REQUIRED
 from src.core.security.password import PasswordHasher
@@ -17,6 +17,7 @@ from src.events.publisher import publish_audit
 from src.models.api_key import ApiKey
 from src.models.audit import AuditLogEntry
 from src.models.core import Invitation, Notification
+from src.models.oauth import OAuthAccount
 from src.models.user_profile import UserProfile
 from src.models.workspace import (
     ACTIVE_MEMBERSHIP_STATUSES,
@@ -155,7 +156,7 @@ class ProfileService:
             # For is_put False (PATCH), merge with null-delete
             try:
                 merged = merge_custom_data(existing_data, custom_patch, is_put)
-            except HTTPException:
+            except ApiError:
                 raise
             if merged != existing_data:
                 # Determine which keys changed
@@ -261,7 +262,7 @@ class ProfileService:
     async def export_bundle(self, user_id: str) -> dict[str, Any]:
         user = await self._session.get(User, user_id)
         if user is None:
-            raise HTTPException(status_code=404, detail="user not found")
+            raise ApiError(404, "user not found", code="user_not_found")
         profile = await self.get_or_create(user_id)
         # Workspaces memberships
         stmt = (
@@ -331,15 +332,15 @@ class ProfileService:
         actor_user_id: str | None = None,
     ) -> None:
         if confirm != "DELETE":
-            raise HTTPException(status_code=422, detail="confirm must be 'DELETE'")
+            raise ApiError(422, "confirm must be 'DELETE'", code="delete_confirmation_invalid")
         user = await self._session.get(User, user_id)
         if user is None:
-            raise HTTPException(status_code=404, detail="user not found")
+            raise ApiError(404, "user not found", code="user_not_found")
         if user.password_hash is not None:
             if not password:
-                raise HTTPException(status_code=422, detail="password required")
+                raise ApiError(422, "password required", code="password_required")
             if not PasswordHasher.verify(password, user.password_hash):
-                raise HTTPException(status_code=403, detail="invalid password")
+                raise ApiError(403, "invalid password", code="password_invalid")
         # Publish audit before delete (retain email for trail)
         try:
             await publish_audit(
@@ -379,6 +380,10 @@ class ProfileService:
         # stored secrets? per workspace, not user, skip
         # Delete profile explicitly (FK cascade would handle, but explicit for sqlite)
         await self._session.execute(delete(UserProfile).where(UserProfile.user_id == user_id))
+        # SQLite test DB has no FK pragma enforcement, so the cascade never
+        # fires there; left-behind rows would block re-sign-in on
+        # uq_oauth_provider_subject.
+        await self._session.execute(delete(OAuthAccount).where(OAuthAccount.user_id == user_id))
         # For conversations, handle participant cleanup: set user_id null?
         # But we can delete participations
         # Not required for MVP; leave.
@@ -408,10 +413,10 @@ class ProfileService:
         self, target_user_id: str, actor: User, ip_address: str | None = None
     ) -> None:
         if not actor.is_superuser:
-            raise HTTPException(status_code=403, detail=SUPERUSER_ACCESS_REQUIRED)
+            raise ApiError(403, SUPERUSER_ACCESS_REQUIRED, code="superuser_required")
         target = await self._session.get(User, target_user_id)
         if target is None:
-            raise HTTPException(status_code=404, detail="user not found")
+            raise ApiError(404, "user not found", code="user_not_found")
         # Publish audit
         try:
             await publish_audit(
@@ -448,6 +453,10 @@ class ProfileService:
             )
         await self._session.execute(
             delete(UserProfile).where(UserProfile.user_id == target_user_id)
+        )
+        # Explicit for SQLite (no FK pragma enforcement in tests; see delete_account).
+        await self._session.execute(
+            delete(OAuthAccount).where(OAuthAccount.user_id == target_user_id)
         )
         from src.models.conversation import ConversationParticipant
 

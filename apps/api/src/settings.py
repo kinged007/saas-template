@@ -60,6 +60,10 @@ class Settings(BaseSettings):
     secret_encrypt_version: int = 1
     # Secret store driver: "db" (encrypted table) | "vault" (future adapter)
     secret_store_driver: str = "db"
+    # Shared bearer token for GET /metrics. Empty or whitespace-only = unset:
+    # open only in development, 404 elsewhere (see routes/meta.py). Any other
+    # value is used exactly as configured; do not pad it with spaces.
+    metrics_token: str = ""
 
     # Project extensions (update-path seam, see src/extensions.py): comma-separated
     # module paths loaded by main.py (routers/jobs at import, workflows in the
@@ -83,6 +87,32 @@ class Settings(BaseSettings):
     smtp_password: str = ""
     smtp_use_tls: bool = True
     smtp_timeout_s: float = 10.0
+
+    # Storage: local (files under storage_dir) | memory (in-process, dev/test).
+    # The driver settings are read only by src/storage/factory.py
+    # (CONV-CFG-01); storage_max_upload_bytes is also read by the upload
+    # service and its body-limit middleware.
+    storage_driver: str = "local"
+    storage_dir: str = ""
+    storage_prefix: str = ""
+    storage_public_base_url: str = ""
+    storage_max_key_length: int = 1024
+    storage_signed_url_ttl_seconds: int = 900
+    storage_abandoned_upload_retention_hours: int = Field(default=24, ge=0)
+    # Absolute ceiling capping every upload policy (effective max is the
+    # smaller of caller policy and this value). Chunked uploads without a
+    # Content-Length spool to temporary disk during multipart parsing,
+    # before any app code runs, so a deployer needing a hard pre-parse bound
+    # must cap the request body size at the reverse proxy / ASGI server;
+    # the in-app limiter still rejects oversize files after parsing.
+    storage_max_upload_bytes: int = 104857600
+    storage_s3_endpoint: str = ""
+    storage_s3_region: str = "us-east-1"
+    storage_s3_bucket: str = ""
+    storage_s3_path_style: bool = True
+    storage_s3_access_key_id: str = ""
+    storage_s3_secret_access_key: str = ""
+    storage_s3_multipart_threshold_bytes: int = 8388608
 
     # CORS / frontend. cors_origins is comma-separated; an entry containing `*`
     # is a pattern, where `*` stands for any run of origin characters and the
@@ -111,13 +141,25 @@ class Settings(BaseSettings):
     auth_password_enabled: bool = True
     # Generic OIDC/OAuth2 providers as a JSON list. Each entry:
     # {id, display_name?, discovery_url?, issuer?, authorize_url?, token_url?,
-    #  userinfo_url?, jwks_uri?, client_id, client_secret, scopes?}.
+    #  userinfo_url?, emails_url?, orgs_url?, jwks_uri?, client_id,
+    #  client_secret, scopes?, allowed_email_domains?, allowed_hd?,
+    #  allowed_tids?, allowed_github_orgs?, allow_signup?}.
+    # Policy keys are spelled exactly as shown; unknown keys are ignored.
+    # allowed_* are lists of strings (absent or empty = unrestricted);
+    # orgs_url is required when allowed_github_orgs is non-empty;
+    # allow_signup is a JSON boolean (absent = AUTH_ALLOW_REGISTRATION).
     # discovery_url (or issuer + /.well-known/openid-configuration) covers
     # Google/Microsoft Entra/Okta/GitLab; explicit endpoint URLs cover
     # non-OIDC providers like GitHub. Secrets come from env, never committed.
     # issuer is pinned when set: a discovery document that names a different
     # one fails the login, so the value has to track the IdP's issuer.
     oauth_providers: str = ""
+    # SSO auto-link gate: when true (the default), a provider identity may
+    # link to an existing account by email, or provision a new account, only
+    # when the provider affirmatively asserts the email is verified, and a
+    # locally unverified password account cannot be claimed by email at all.
+    # Set false to restore the previous link-on-any-asserted-email behaviour.
+    oauth_auto_link_verified_email_only: bool = True
 
     # Auth brute-force protection: failures allowed per (IP, account) per window.
     auth_rate_limit_max_attempts: int = 10

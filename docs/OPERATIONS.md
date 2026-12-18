@@ -86,8 +86,64 @@ every deployment running that image shares this edit.
 
 ## Metrics
 
-`GET /metrics` exposes Prometheus text exposition (no auth, same as
-`/healthz` — point your scraper at it):
+`GET /api/v1/metrics` exposes Prometheus text exposition. Outside local
+development it requires the shared bearer token configured with
+`METRICS_TOKEN`:
+
+| `METRICS_TOKEN` | `ENVIRONMENT` | Result |
+|---|---|---|
+| Set | Any, including `development` | `200` only with exactly one `Authorization: Bearer <token>` header presenting the configured value; otherwise `401` |
+| Unset | `development` | `200` with no credential |
+| Unset | Anything else (including `test`) | `404`, with or without a credential |
+
+A value that is only whitespace counts as unset. Any other value is used
+exactly as configured, so do not add surrounding spaces to `METRICS_TOKEN`;
+use a token with no spaces. The scheme name is case-insensitive; the token
+is case-sensitive. No user, session, or API key credential substitutes for
+the token.
+
+`/healthz` and `/readyz` need no credential and are unchanged.
+
+Upgrade warning: an unauthenticated scrape outside development stops
+working after this change until the token is set on both the API and the
+scraper (see the examples below).
+
+Break-glass: to reopen `/metrics` in an emergency without setting a token,
+unset `METRICS_TOKEN` and set `ENVIRONMENT=development`. This exposes the
+endpoint with no credential; use it only to restore scraping temporarily,
+then set a token and return to the real environment value. Unsetting the
+token in any other environment gives `404`, not an open endpoint.
+
+Prometheus scrape example:
+
+```yaml
+scrape_configs:
+  - job_name: sproutkit-api
+    metrics_path: /api/v1/metrics
+    authorization:
+      type: Bearer
+      credentials: <value of METRICS_TOKEN from the secret store>
+    static_configs:
+      - targets: ["api.example.com"]
+```
+
+OpenTelemetry Collector `prometheus` receiver example:
+
+```yaml
+receivers:
+  prometheus:
+    config:
+      scrape_configs:
+        - job_name: sproutkit-api
+          metrics_path: /api/v1/metrics
+          authorization:
+            type: Bearer
+            credentials: <value of METRICS_TOKEN from the secret store>
+          static_configs:
+            - targets: ["api.example.com"]
+```
+
+Counters:
 
 | Counter | Labels | Meaning |
 |---|---|---|
@@ -110,6 +166,7 @@ Settings (env vars, days; `0` disables that cutoff):
 | `NOTIFICATIONS_RETENTION_DAYS` | 90 | acknowledged notifications older than cutoff (unacknowledged are kept) |
 | `AUDIT_LOG_RETENTION_DAYS` | 0 (forever) | audit entries older than cutoff, only when non-zero |
 | `API_KEY_RETENTION_DAYS` | 30 | API keys revoked before the cutoff, in every workspace (`apikeys.cleanup`; 0 keeps them) |
+| `STORAGE_ABANDONED_UPLOAD_RETENTION_HOURS` | 24 | pending uploads older than this many hours (`storage.cleanup`; 0 disables that category) |
 
 The `system.retention_cleanup` builtin job (global, daily 04:00 UTC, enabled
 by default) enforces the day-based cutoffs. Audit rows are append-only and
@@ -129,6 +186,19 @@ workspace of every tenant. The clock runs from `revoked_at`, not from
 expired by the job starts when the job revoked it, so nothing is deleted
 on the day it expires. Each revocation publishes an `apikeys.revoked` event
 and an `apikey.revoked` audit entry with `reason: "expired"` and no actor.
+
+The `storage.cleanup` builtin job (global, daily 06:00 UTC, enabled by
+default) keeps the object store and the file records consistent: it removes
+expired pending uploads (object first, then record; a pending upload expires
+only when it is strictly older than `STORAGE_ABANDONED_UPLOAD_RETENTION_HOURS`,
+and 0 disables that category), ready records whose object is definitively
+absent (dangling), and objects with no file record (orphans), in that order.
+Determination completes before any deletion, so a listing or database failure
+aborts the run with nothing deleted; a per-item failure skips only that item
+and fails the run. Every run logs removed and skipped counts per category at
+INFO level; individual keys are not logged. No live file can be removed in
+the normal scheduler path: each deletion re-checks its precondition against
+fresh state.
 
 ## Backup / restore
 

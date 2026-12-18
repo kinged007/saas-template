@@ -120,14 +120,19 @@ Source: ARCHITECTURE.md §8, `docs/API_VERSIONING.md`, `apps/api/src/api/`.
   `grep -rn "@router.post" apps/api/src/api/routes | grep -v "status_code="` prints only action
   routes (suspend, reactivate, transfer, accept, decline, redeliver, token and credential
   routes under `auth.py` / `oauth.py`); read: a new create route has `status_code=201`.
-- **CONV-API-04** Errors are `HTTPException(status, detail)`, which FastAPI renders as
-  `{"detail": ...}`. Routes do not build `JSONResponse` for errors. Services raise domain
-  exceptions (`WorkspaceNotFound`, `WorkspaceConflict`, ...) and the route maps them to a
-  status. An invalid list query is 422.
-  Why: the web dataProvider reads `detail` as the error message.
-  Check: `grep -rln "JSONResponse" apps/api/src/api/routes` returns nothing;
-  `grep -ln "HTTPException" apps/api/src/services/*.py` prints only the files listed under
-  CONV-API-04 in Known deviations.
+- **CONV-API-04** Every error body is `{"detail": ..., "code": "<snake_case>"}`. Template code
+  raises `ApiError(status, detail, code="...")` from `apps/api/src/api/errors.py`, never a bare
+  `HTTPException`. Services raise `CodedError` subclasses (`WorkspaceNotFound`,
+  `WorkspaceConflict`, ...) that carry a class-default `code`, or a specific one with `code=`
+  at the raise site; the route maps them to a status with `api_error(status, exc)`. Routes do
+  not build `JSONResponse` for errors. An invalid list query is 422. A new code is added to
+  `docs/API_ERRORS.md`; a released code is never renamed. A bare `HTTPException` in adopter
+  code still works and gets the status-derived code.
+  Why: the web app translates errors by `code` (D-09); `detail` stays the English text
+  the dataProvider shows when no translation exists.
+  Check: `cd apps/api && uv run --extra dev pytest tests/test_error_codes.py -q` passes (no
+  `HTTPException(` in `src/` outside `src/project/`; every code is documented);
+  `grep -rln "JSONResponse" apps/api/src/api/routes` returns nothing.
 - **CONV-API-05** A path or query id that is not a valid UUID is 422 on a route whose param is
   typed `uuid.UUID` (FastAPI validates it); it is 404 `{"detail": "not found"}` on a route that
   looks the id up as a string (`apps/api/src/api/errors.py`). A well-formed id that names
@@ -181,11 +186,14 @@ Source: ARCHITECTURE.md §4 and §9, `apps/api/src/api/deps.py`, `apps/api/src/c
 - **CONV-AUTH-04** Every authenticated page is a route inside the `/` layout wrapped in
   `<Authenticated fallback={<ToLogin />}>` in `apps/web/src/App.tsx`. Routes outside it are the
   public set: `/login`, `/register`, `/forgot-password`, `/reset-password`,
-  `/invitations/accept`, `/oauth/callback`, `/verify-email`. A route that reads the active
-  workspace sits inside `<RequireWorkspace />`.
+  `/invitations/accept`, `/oauth/callback`, `/verify-email`, and project-declared routes whose
+  `access` is `"public"` (mapped in `App.tsx` from `projectRoutes` with normalized access
+  `"public"`, at their absolute paths). A route that reads the active workspace sits inside
+  `<RequireWorkspace />`.
   Why: one guard for sign-in; the workspace-free routes stay reachable with no workspace.
   Check: `grep -c "<Authenticated" apps/web/src/App.tsx` prints `3` (the `/` layout, `/login`,
-  `/register`); read: a new route outside the `/` layout is in the public set above.
+  `/register`); read: a new route outside the `/` layout is either one of the seven enumerated
+  paths above or mapped from `projectRoutes` with normalized access `"public"`.
 - **CONV-AUTH-05** UI is gated with `useCan`, `<CanAccess>` or the ACL-aware `CreateButton`.
   `accessControlProvider` maps (resource, action) to a backend permission string in
   `PERMISSION_MAP` (`apps/web/src/providers/accessControlProvider.ts`). A new resource that
@@ -243,7 +251,8 @@ Source: `apps/api/src/models/`, `apps/api/src/services/`, `docs/MIGRATIONS.md`,
 - **CONV-DATA-06** Application settings are read through `settings` in
   `apps/api/src/settings.py`, not `os.environ`.
   Why: one place defines names, types and defaults.
-  Check: `grep -rnE "os\.environ|os\.getenv" apps/api/src` prints only `apps/api/src/db/embedded.py`.
+  Check: `grep -rnE "os\.environ|os\.getenv" apps/api/src` prints only the lines listed under
+  CONV-DATA-06 in Known deviations.
 - **CONV-DATA-07** A change to a file listed under "High-impact files" in `AGENTS.md` names the
   importers it checked in the plan. A change to a model, `apps/api/src/db/session.py` or
   `apps/api/src/settings.py` states the effect on adopters' migrations and `.env`.
@@ -301,6 +310,18 @@ Known deviation.
   Why: `node --test` cannot load `.tsx` or resolve the `@/` alias (it is defined only in
   `tsconfig.json` and `vite.config.ts`); `types.ts` is imported by 12 files.
   Check: `cd apps/web && npm test` passes; read: a new API shape is added to `types.ts`, not declared in a page.
+- **CONV-FE-08** UI text is read with `const { t } = useTranslation()` and `t("<domain>.<feature>.<name>")`
+  from `react-i18next`. The English text is in `apps/web/src/i18n/locales/en/<domain>.json`;
+  the file name is the first key segment. Keys are lowercase `snake_case`, three or four
+  segments, named by feature, never by file or component. Values use `{{var}}` for
+  interpolation and i18next `_one`/`_other` suffixes for plurals, never string concatenation.
+  The pseudo-locale `en-XA` is generated from `en`. A language is added by adding its folder
+  under `locales/`. Pages written before the milestone `00b - Localisation` moves their text
+  are not yet compliant.
+  Why: D-09; a key with no `en` entry logs `[i18n] missing key` in development, which fails
+  the e2e test that renders it (`apps/web/e2e/fixtures.ts`).
+  Check: `cd apps/web && npm run test:e2e` passes; read: new UI text in a diff is a `t()` call
+  with an `en` catalog entry.
 
 ## CFG — configuration
 
@@ -315,9 +336,10 @@ Source: `apps/api/src/settings.py`, `apps/api/.env.example`, `docs/FEATURE_FLAGS
   | event bus | `EVENT_BUS_DRIVER` | `build_event_bus` in `apps/api/src/events/factory.py` | `inprocess` |
   | secret store | `SECRET_STORE_DRIVER` | `apps/api/src/secrets/factory.py` | `db` |
   | email | `EMAIL_DRIVER` | `apps/api/src/email/factory.py` | `console` |
+  | storage | `STORAGE_DRIVER` | `build_storage` in `apps/api/src/storage/factory.py` | `local` |
 
   Why: adopters who do not need a backend run without it (ADMISSION.md Gate 3).
-  Check: `grep -rnE "settings\.(event_bus_driver|secret_store_driver|email_driver)" apps/api/src | grep -v "factory.py"` returns nothing.
+  Check: `grep -rnE "settings\.(event_bus_driver|secret_store_driver|email_driver|storage_driver)" apps/api/src | grep -v "factory.py"` returns nothing.
 - **CONV-CFG-02** A new setting is a field in `apps/api/src/settings.py` and an entry in
   `apps/api/.env.example` with a comment. Secrets are not committed.
   Why: the template file is the list of what an operator can set.
@@ -339,11 +361,13 @@ adding a new one needs a DECISIONS entry.
 
 | Rule | Deviation |
 |---|---|
-| CONV-EVT-02 | `apps/api/src/services/conversations.py:746` builds the subject as `Subjects.CONVERSATIONS + ".renamed"` behind a `hasattr` fallback. The constant exists, so the fallback is dead code. |
-| CONV-API-02 | `apps/api/src/api/routes/conversations.py` builds its list queries without `apply_query`. |
-| CONV-API-04 | `apps/api/src/services/profile_helpers.py`, `profiles.py` and `search_export.py` import `HTTPException`. |
-| CONV-AUTH-03 | `apps/api/src/api/routes/jobs.py` (lines 237 and 280) checks `api_key.permissions` inside the route for the `/jobs/{id}` and run routes. |
+| CONV-EVT-01 | The scheduled daily digest job calls `NotificationService.send_daily_digests` directly with the job session, publishes no `notifications.requested` request and creates no notification row (D-13). |
+| CONV-EVT-02 | `apps/api/src/services/conversations.py:815` builds the subject as `Subjects.CONVERSATIONS + ".renamed"` behind a `hasattr` fallback. The constant exists, so the fallback is dead code. |
+| CONV-API-02 | `apps/api/src/api/routes/conversations.py` builds its list queries without `apply_query`. `GET /members/support-users` in `apps/api/src/api/routes/members.py` returns the whole designated set in a fixed server order without `parse_query`/`apply_query` (D-10). `GET /auth/oauth/identities` in `apps/api/src/api/routes/oauth.py` returns the caller's whole linked set in a fixed server order without `parse_query`/`apply_query` (D-11). `GET /notifications/types` in `apps/api/src/api/routes/notifications.py` returns the whole type registry in fixed registration order without `parse_query`/`apply_query` (D-12). |
+| CONV-API-04 | `apps/api/src/services/profile_helpers.py`, `profiles.py` and `search_export.py` raise `ApiError` (an HTTP error) from the service layer instead of a `CodedError`. |
+| CONV-AUTH-03 | `apps/api/src/api/routes/jobs.py` (lines 242 and 291) checks `api_key.permissions` inside the route for the `/jobs/{id}` and run routes. |
 | CONV-DATA-05 | `apps/api/src/api/routes/admin.py` (two routes) and `notifications.py` call `db.commit()`. |
+| CONV-DATA-06 | `apps/api/src/db/embedded.py:25` reads `EMBEDDED_DB_DIR` and `apps/api/src/extensions.py:30` tests whether `EXTENSION_MODULES` is set, both through `os.environ`. |
 | CONV-CFG-02 | `AUTH_IP_MAIL_MAX_ATTEMPTS` and `AUTH_IP_MAIL_WINDOW_SECONDS` are settings with no `.env.example` entry. |
 | CONV-FE-01, 02, 03 | `pages/settings/workspace/sections/RolesSection.tsx` creates roles in a dialog with `useCreate`. `MembersPage.tsx` uses `ListView` but invites from an inline form with `useCreate`. `WorkspaceCreatePage.tsx` uses `PageHeader` and `useCreate` instead of `CreateView` and `useForm`. `ReceivedInvitationsPage.tsx` complies. |
 | CONV-FE-04 | `useNavigate` is used in `AuthConfig.tsx`, `AppLayout.tsx`, `NotificationCenter.tsx`, `NotFoundPage.tsx`, `LoginPage.tsx`, `InvitationAcceptPage.tsx`, `WorkspaceCreatePage.tsx` and `settings/workspace/sections/GeneralSection.tsx`. |
@@ -351,19 +375,21 @@ adding a new one needs a DECISIONS entry.
 
 ## CI check candidates
 
-Rules a script could enforce. None of these is implemented. Each has its own GitHub issue with its
-own Gate 0 verdict ([ADMISSION.md](../product/ADMISSION.md), Gate 0); this file does not create
+Rules a script could enforce. Rows marked **Implemented** run in `scripts/check-conventions.sh`
+(`make conventions-check`, `ci.yml` job `conventions-check`), which allowlists the Known deviations
+above by file and line; the pytest and `node --test` rows are tracked in their issues. Each row has
+its own GitHub issue with its own Gate 0 verdict ([ADMISSION.md](../product/ADMISSION.md), Gate 0); this file does not create
 them.
 
 | Rule | Proposed mechanism | Issue |
 |---|---|---|
-| CONV-EVT-02, 05, 06 | The `grep` commands above, including the `Subjects.X +` one, as one `make conventions-check` target, run in the `ci` workflow. | #1822 |
+| CONV-EVT-02, 05, 06 | **Implemented.** The checks above, including the `Subjects.X +` one, in `make conventions-check`. The string-literal check runs the same pattern through `perl`, since `grep -P` is not in BSD grep. | #1822 |
 | CONV-EVT-03 | Remaining: a pytest assertion that every transient subject in `Subjects.ALL` is in `TRANSIENT_SUBJECTS` and registered with `fanout=True` (the durable half is in `test_workflow_registry_wiring`). | #1823 |
 | CONV-AUTH-01 | Pytest test over each router's `routes`: every route that depends on `get_current_workspace_id` also depends on a `require_permission` or `require_key_permission` checker, with an allowlist for the routes under Known deviations and the guards named in CONV-AUTH-01. | #1824 |
-| CONV-AUTH-03 | `grep` in the `make conventions-check` target, with the jobs routes allowlisted until they move into `deps.py`. | #1828 |
+| CONV-AUTH-03 | **Implemented.** `grep` in `make conventions-check`, with the jobs routes allowlisted until they move into `deps.py`. | #1828 |
 | CONV-AUTH-04 | `node --test` on `apps/web/src/App.tsx` routes: every route path outside the `/` layout is in the public set of CONV-AUTH-04. | #1825 |
 | CONV-AUTH-05 | `node --test`: every `resources` name in `App.tsx` that is not hidden has a `PERMISSION_MAP` key or is on an allowlist. | #1825 |
 | CONV-API-02, 03 | Pytest test over the app's routes: list routes set `X-Total-Count`; `DELETE` routes declare 204; create `POST` routes declare 201. | #1826 |
 | CONV-API-05 | Already enforced by `apps/api/tests/test_uuid_ids.py`; add a test that every `uuid.UUID`-typed path param is in `FRAMEWORK_VALIDATED_UUID_ROUTES`. | #1828 |
-| CONV-DATA-03, 04, 06 | `find` and `grep` commands above in the `make conventions-check` target. | #1822, #1828 |
+| CONV-DATA-03, 04, 06 | **Implemented.** The `find` and `grep` commands above in `make conventions-check`. | #1822, #1828 |
 | CONV-CFG-02 | Script from the Check above, failing on any name not in `.env.example`; fix the two known names first. | #1827 |

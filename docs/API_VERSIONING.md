@@ -42,11 +42,30 @@ as `api_version`.
   no pair of them tells the key which state produced it. A session caller still
   gets `404 "job not found"` or `404 "run not found"` for an id matching
   nothing.
+- `GET /api/v1/auth/oauth/{provider}/callback` returns
+  `429 "too many attempts, try again later"` (`rate_limited`, with
+  `Retry-After`) once the per-address, per-provider failure budget is
+  exhausted by failed callbacks — not another login-failure redirect. Failed
+  callbacks now charge that budget; successful callbacks (including the
+  second-factor park) do not.
 - Every serialized datetime carries an explicit UTC offset:
   `2026-01-01T00:00:00+00:00`, where it was `2026-01-01T00:00:00`. The instant
   is unchanged and a client that parses the value is unaffected; a client that
   compares timestamp strings byte-for-byte — including an importer matching an
   exported bundle — sees the suffix.
+
+- Every error response carries a top-level `code` next to `detail`:
+  `{"detail": "workspace not found", "code": "workspace_not_found"}`. `detail`
+  keeps its value and shape (string, the 422 validation list, or the
+  `2fa_required` object). An unhandled server error is JSON
+  `{"detail": "internal server error", "code": "internal_error"}` where it was
+  plain text. Codes are listed in `docs/API_ERRORS.md`.
+
+- Unauthenticated `GET /api/v1/metrics` outside development no longer returns
+  `200`: it returns `401` with code `unauthorized` when `METRICS_TOKEN` is
+  configured and the credential is missing or wrong, and `404` with code
+  `not_found` when no token is configured. An authorized scrape and the
+  Prometheus output are unchanged.
 
 ## Response headers
 

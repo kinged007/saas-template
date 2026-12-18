@@ -176,6 +176,27 @@ existing project adds the file and the line `import "./workspaceSettings";` to i
 `apps/web/src/project/index.ts` once, to use `workspaceSettings.register()`. The change is
 additive; projects that do not register a tab need no action.
 
+The post-login landing hook is `projectLandingPath` in
+`apps/web/src/project/landing.ts`, typed `ProjectLandingHook | null` and shipped as `null`.
+Set it to a sync or async function returning a same-origin path to change where sign-in
+lands and what `/` shows for signed-in users; leaving it `null` keeps the current
+behaviour. An existing project adds the stub file once, with the annotated `null` export;
+no other action is needed to keep current behaviour.
+
+Project route and menu entries (`projectRoutes`, `projectMenuItems` in
+`apps/web/src/project/index.ts`) take an optional `access` field:
+`"workspace"`, `"user"` or `"public"`. Omitting it — or setting any other value — means
+`"workspace"`, today's behaviour: a signed-in user holding no workspace is redirected
+home. `"user"` requires a sign-in but no workspace and renders inside the signed-in frame
+with the workspace context available. `"public"` renders outside the signed-in frame at
+its absolute path and needs no session. Route paths are relative to the `/` layout
+(`"my-page"`); the public bucket renders them absolute. A menu item's `access` decides who
+sees the entry, independently of its page: `"user"`/`"public"` items stay visible to a
+user holding no workspace, and for a user holding one the item's named permission still
+decides visibility. The change is additive; existing projects need no action. The demo
+route and menu entries shipped in `src/project/index.ts` are seed examples: replace or
+remove them when building a real project.
+
 ## 5. Importing and updating as a subtree (monorepo prefix)
 
 When the template lives under a subdirectory of a larger repository (for

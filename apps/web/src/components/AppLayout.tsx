@@ -64,6 +64,7 @@ import { PendingInvitationsBadge } from "./PendingInvitations";
 import { projectMenuItems } from "../project";
 import { cn } from "@/lib/utils";
 import { resolveAppName } from "@/lib/appName";
+import { projectMenuItemVisible, type ProjectAccess } from "@/lib/projectAccess";
 import type { Identity } from "../types";
 import { getDisplayName } from "../types";
 
@@ -75,6 +76,12 @@ export type MenuItem = {
   label: string;
   icon: LucideIcon;
   permission: string | null;
+  /**
+   * Guard designation, project items only. Absent/"workspace" keeps today's
+   * permission rule; "user"/"public" stay visible to a user holding no
+   * workspace (see lib/projectAccess.ts).
+   */
+  access?: ProjectAccess;
 };
 
 /**
@@ -102,7 +109,7 @@ const SIDEBAR_GROUPS: {
     position: "primary",
     items: [
       { id: "sample-page", to: "#", label: "Sample page", icon: FileText, permission: null },
-      { id: "support", to: "#", label: "Support", icon: LifeBuoy, permission: null },
+      { id: "support", to: "/inbox?tab=support", label: "Support", icon: LifeBuoy, permission: null },
     ],
   },
   {
@@ -112,15 +119,29 @@ const SIDEBAR_GROUPS: {
   },
 ];
 
-function SidebarNav() {
+function SidebarNav({ projectOnly = false }: { projectOnly?: boolean }) {
   const location = useLocation();
   const { data: identity } = useGetIdentity<Identity>({ queryOptions: IDENTITY_QUERY_OPTIONS });
-  const { workspace } = useWorkspace();
+  const { workspace, workspaces } = useWorkspace();
+  const hasWorkspace = workspaces.length > 0;
   const permissions = activeWorkspacePermissions(identity);
   const can = (p: string | null) =>
     p === null || permissions.includes("*") || permissions.includes(p);
   const activeKey = `/${location.pathname.split("/")[1] || ""}`;
-  const isActive = (key: string) => (key === "/" ? location.pathname === "/" : activeKey === key);
+  const isActive = (key: string) => {
+    const [toPath, toQuery] = key.split("?");
+    if (toPath === "/") return location.pathname === "/";
+    if (activeKey !== toPath) return false;
+    const actual = new URLSearchParams(location.search);
+    if (!toQuery) {
+      // The plain Inbox entry owns /inbox itself: ?tab=support belongs to
+      // the Support entry. Any other tab (notifications, or an unknown
+      // value that InboxPage rolls back to Messages) keeps Inbox active (N1).
+      if (toPath !== "/inbox") return true;
+      return actual.get("tab") !== "support";
+    }
+    return [...new URLSearchParams(toQuery)].every(([name, value]) => actual.get(name) === value);
+  };
 
   const { result: convUnreadResult } = useWorkspaceCustom<{ count: number; unread_conversations: number }>({
     url: "conversations/unread-count",
@@ -136,15 +157,25 @@ function SidebarNav() {
   // so a missing permission cannot leave an empty group or a dangling rule.
   // Project-owned menu items render as their own group; with zero project
   // contributions this adds nothing and the sidebar is unchanged.
+  // projectOnly (no-workspace sidebar): built-in groups stay hidden exactly
+  // as before; only project items whose access lets them pass without a
+  // workspace render (predicate below).
   const allGroups: typeof SIDEBAR_GROUPS = [
-    ...SIDEBAR_GROUPS,
+    ...(projectOnly ? [] : SIDEBAR_GROUPS),
     ...(projectMenuItems.length > 0
       ? [{ id: "project", title: "Project", position: "primary" as const, items: projectMenuItems }]
       : []),
   ];
   const visibleGroups = allGroups.map((group) => ({
     ...group,
-    items: group.items.filter((i) => can(i.permission)),
+    // Project items carry an access designation: "user"/"public" items pass
+    // the workspace part for a no-workspace user (lib predicate). Built-in
+    // items keep today's rule.
+    items: group.items.filter((i) =>
+      group.id === "project"
+        ? projectMenuItemVisible(i, { hasWorkspace, permissions })
+        : can(i.permission),
+    ),
   })).filter((group) => group.items.length > 0);
 
   const renderGroup = (group: (typeof visibleGroups)[number]) => (
@@ -295,17 +326,17 @@ function UserMenu() {
   const permissions = activeWorkspacePermissions(identity);
   const canViewApiKeys = permissions.includes("*") || permissions.includes("apikey:read");
 
-  // Workspace settings — only owners and admins may see this entry, and
-  // SINGLE_WORKSPACE hides it entirely. The page itself re-checks the role gate
-  // and renders an "Access denied" fallback if the role was downgraded after
-  // the menu rendered; hiding the entry leaves the route itself reachable.
+  // Workspace settings — only owners and admins may see this entry, in both
+  // modes. The page itself re-checks the role gate and renders an
+  // "Access denied" fallback if the role was downgraded after the menu
+  // rendered; hiding the entry leaves the route itself reachable.
   const myRole = identity?.workspaces.find((w) => w.id === workspace?.id)?.role;
   const isWorkspaceAdmin =
     identity?.is_superuser === true ||
     isManagerRoleName(myRole) ||
     permissions.includes("*") ||
     permissions.includes("workspace:update");
-  const showWorkspaceSettings = isWorkspaceAdmin && identity?.single_workspace !== true;
+  const showWorkspaceSettings = isWorkspaceAdmin;
 
   return (
     <DropdownMenu>
@@ -397,7 +428,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
           <WorkspaceSwitcher single={single} />
         </SidebarHeader>
         <SidebarContent>
-          {workspaces.length === 0 ? (
+          {workspaces.length === 0 && (
             <div className="flex flex-col gap-3 p-4">
               {/* This line renders on every route, including the
                   workspace-scoped ones /App.tsx redirects to the dashboard, so
@@ -419,9 +450,10 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
                 </Button>
               )}
             </div>
-          ) : (
-            <SidebarNav />
           )}
+          {/* No-workspace users still get their project entries whose access
+              allows it ("user"/"public"); built-in groups stay hidden. */}
+          {workspaces.length === 0 ? <SidebarNav projectOnly /> : <SidebarNav />}
         </SidebarContent>
         <SidebarFooter>
           <UserMenu />

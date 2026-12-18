@@ -13,8 +13,11 @@ intact for two unrelated reasons:
   `check` (challenge-token guessing is unthrottled by this limiter) and by
   `verify_login_code`, where only a rejected code charges, on `ip:<user_id>`
   rather than on login's `ip:<email>`, and `auth.py`'s account-disabled 401
-  after `check`. Every OAuth route likewise calls `check`
-  and no `fail`.
+  after `check`. Every OAuth route likewise calls `check`. The OAuth callback
+  charges its failed callbacks (every login-failure redirect) with `fail` on
+  the `oauth:<ip>:<provider>` key; a successful callback, including the
+  second-factor park, is not charged and does not clear earlier spending.
+  The authorize and token routes stay check-only.
 
 `check` consults two keys on POST /auth/login: the (IP, email) key and the
 account key (`account:<email>`), so distributed guessing against one inbox
@@ -35,7 +38,9 @@ import threading
 import time
 from collections import deque
 
-from fastapi import HTTPException, status
+from fastapi import status
+
+from src.api.errors import ApiError
 
 
 class SlidingWindowLimiter:
@@ -80,9 +85,10 @@ class SlidingWindowLimiter:
             locked_until = self._locked_until.get(key)
             if locked_until is not None:
                 if locked_until > now:
-                    raise HTTPException(
+                    raise ApiError(
                         status.HTTP_429_TOO_MANY_REQUESTS,
                         "too many attempts, try again later",
+                        code="rate_limited",
                         headers={"Retry-After": str(int(locked_until - now) + 1)},
                     )
                 del self._locked_until[key]
@@ -94,9 +100,10 @@ class SlidingWindowLimiter:
                     retry_after = self.lockout_seconds
                 else:
                     retry_after = int(hits[0] + self.window_seconds - now) + 1
-                raise HTTPException(
+                raise ApiError(
                     status.HTTP_429_TOO_MANY_REQUESTS,
                     "too many attempts, try again later",
+                    code="rate_limited",
                     headers={"Retry-After": str(retry_after)},
                 )
 

@@ -20,6 +20,7 @@ from pydantic import (
 from pydantic_core import PydanticCustomError
 
 from src.core.dates import iso_or_none
+from src.core.locales import SUPPORTED_LOCALES
 from src.models.api_key import MAX_QUOTA, QUOTA_MAX_MESSAGE, QUOTA_MIN_MESSAGE
 
 # strip_whitespace runs before the length check, so padding is normalized on
@@ -156,6 +157,13 @@ class ChangePasswordRequest(BaseModel):
     code: str | None = Field(default=None, min_length=6, max_length=10)
 
 
+class SetPasswordRequest(BaseModel):
+    # Same existing policy as ChangePasswordRequest; no current password —
+    # the account has none. `code` is the two-factor code when TOTP is on.
+    new_password: str = Field(min_length=8, max_length=72)
+    code: str | None = Field(default=None, min_length=6, max_length=10)
+
+
 class MemberPasswordUpdate(BaseModel):
     """Admin-set password: no current_password. The caller already holds
     `profile:update` on the target's workspace."""
@@ -192,6 +200,20 @@ class WorkspaceUpdate(BaseModel):
     # StrictBool so a string/int is rejected with 422 rather than coerced.
     # None = leave the flag alone; the flag itself is default-on.
     onboarding_enabled: StrictBool | None = None
+    # None clears the default; an omitted field leaves it unchanged (the route
+    # reads model_fields_set).
+    default_locale: str | None = None
+
+    @field_validator("default_locale")
+    @classmethod
+    def _supported_locale(cls, value: str | None) -> str | None:
+        if value is not None and value not in SUPPORTED_LOCALES:
+            raise PydanticCustomError(
+                "unsupported_locale",
+                "unsupported locale; expected one of: {supported}",
+                {"supported": ", ".join(SUPPORTED_LOCALES)},
+            )
+        return value
 
 
 class InvitationCreate(BaseModel):
@@ -274,6 +296,7 @@ class MessageCreate(BaseModel):
     body: str = Field(min_length=1, max_length=5000)
     # Mentioned users are added to the conversation so they receive the message.
     mentioned_user_ids: list[str] = Field(default_factory=list, max_length=19)
+    attachment_file_ids: list[str] = Field(default_factory=list, max_length=10)
 
 
 class ConversationRead(BaseModel):
@@ -342,6 +365,11 @@ class ProfileUpdate(ProfileBase):
 class DeleteMeRequest(BaseModel):
     confirm: Literal["DELETE"]
     password: str | None = None
+
+
+class MintDownloadUrlRequest(BaseModel):
+    expires_in_seconds: int | None = Field(default=None, ge=1, le=3600)
+    download_name: str | None = Field(default=None, max_length=255)
 
 
 class ProfileExport(BaseModel):

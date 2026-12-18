@@ -18,9 +18,11 @@
 
 ## Process
 
-Fleet labels: `docs/FLEET.md` is the single source for every `agent:*` label — read it before adding, removing, or renaming one.
+Fleet: `docs/FLEET.md` applies only to the jigz fleet — the setup that delegates work through GitHub labels (`agent:*`). It is the single source for those labels and for the fleet workflows; read it before adding, removing, or renaming an `agent:*` label. If no jigz fleet is configured for this repository, ignore `docs/FLEET.md` and the fleet-labelled enforcement below entirely.
 
-Template admission rules: `docs/product/ADMISSION.md`. Optional fleet workflows: `docs/FLEET.md`.
+Template admission rules: `docs/product/ADMISSION.md`.
+
+Public contributors (people and agents) follow `CONTRIBUTING.md`: PRs target `dev`, the maintainer merges. Fleet labels and loops are the maintainer's personal automation and are not part of contributing — contributors ignore them.
 
 Build only work that belongs to a started milestone (`docs/product/ADMISSION.md` Gate 0),
 security fixes, and fixes that restore documented behaviour. Assess anything else and leave
@@ -28,13 +30,14 @@ it deferred — do not implement it.
 
 ## Enforced rules
 
-"Fleet" rows run only when the repository variable `FLEET_WORKFLOWS` is `true` (`docs/FLEET.md`, Opt in).
+"Fleet" rows (jigz only — ignore them without a jigz configuration) run only when the repository variable `FLEET_WORKFLOWS` is `true` (`docs/FLEET.md`, Opt in).
 
 | Rule | Check | Active |
 |---|---|---|
 | API lint and format (`ruff check`, `ruff format --check`) | `api-lint` | always |
 | API tests pass | `api-test` | always |
 | One template head and one project head; models match migrations; check-constraint names | `db-check` | always |
+| Script-enforceable `CONV-*` rules (CONV-AUTH-03, EVT-02, EVT-05, EVT-06, DATA-03, DATA-04, DATA-06) | `conventions-check` | always |
 | Web type check and build | `web-build` | always |
 | Web unit tests run and pass | `web-test` | always |
 | Web end-to-end tests pass | `web-e2e`, `e2e` | always |
@@ -46,6 +49,7 @@ it deferred — do not implement it.
 | A PR into `main` comes from the same-repository `staging` branch | `source-guard` | fleet |
 | Fleet labels used in `.agents/` are documented in `docs/FLEET.md` | `label-contract` | fleet |
 | The `branch-guard`, `source-guard` and release-notes scripts pass their self-tests | `branch-guard-test`, `source-guard-test`, `release-notes` | fleet |
+| The merge-queue script tests pass | `merge-queue-test` | fleet |
 | 14-digit migration ids, renames listed in the release note, `CONV-*` IDs, admission verdict | review only | n/a |
 
 ## Architecture conventions
